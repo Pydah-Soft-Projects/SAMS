@@ -5,6 +5,9 @@ import { createPortal } from 'react-dom';
 import { api } from '@/lib/api/client';
 import { downloadAttendanceHistoryExcel } from '@/lib/attendanceHistoryExport';
 
+const EXPORT_CHUNK_SIZE = 200;
+const MAX_EXPORT_RECORDS = 50000;
+
 const FALLBACK_LABOUR_TYPES = [
   'Weekly Female',
   'Weekly Male',
@@ -88,8 +91,17 @@ export default function AttendanceHistoryExportModal({
   });
   const [divisionSearch, setDivisionSearch] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // Lock scroll when open
   useEffect(() => {
@@ -186,21 +198,21 @@ export default function AttendanceHistoryExportModal({
     }
 
     setExporting(true);
+    setExportProgress({ phase: 'fetching', loaded: 0, total: 0 });
     try {
-      const params = {
+      const baseParams = {
         dateFrom,
         dateTo,
         isExport: 'true',
-        limit: 10000,
       };
 
       if (selectedRoleId) {
-        params.roleId = selectedRoleId;
+        baseParams.roleId = selectedRoleId;
       }
 
       if (selectedDivisionIds.length > 0) {
-        params.divisionIds = selectedDivisionIds.join(',');
-        params.divisionId = selectedDivisionIds.join(',');
+        baseParams.divisionIds = selectedDivisionIds.join(',');
+        baseParams.divisionId = selectedDivisionIds.join(',');
       }
 
       // Merge selectionFilters
@@ -211,28 +223,69 @@ export default function AttendanceHistoryExportModal({
         delete combinedSelections['Labour Type'];
       }
       if (Object.keys(combinedSelections).length > 0) {
-        params.selectionFilters = JSON.stringify(combinedSelections);
+        baseParams.selectionFilters = JSON.stringify(combinedSelections);
       }
 
       if (initialFilters.payFrequency) {
-        params.payFrequency = initialFilters.payFrequency;
+        baseParams.payFrequency = initialFilters.payFrequency;
       }
 
       if (initialFilters.shiftName) {
-        params.shiftName = initialFilters.shiftName;
+        baseParams.shiftName = initialFilters.shiftName;
       }
 
       if (initialFilters.search) {
-        params.search = initialFilters.search;
+        baseParams.search = initialFilters.search;
       }
 
-      const gridData = await api.reports.attendanceHistory(params);
+      // Fetch in paginated chunks so large datasets never hit proxy/client timeouts
+      const allEmployees = [];
+      let dates = [];
+      let totalRecords = 0;
+      let page = 1;
 
-      if (!gridData || !gridData.employees || gridData.employees.length === 0) {
+      while (allEmployees.length < MAX_EXPORT_RECORDS) {
+        const chunk = await api.reports.attendanceHistory({
+          ...baseParams,
+          page,
+          limit: EXPORT_CHUNK_SIZE,
+        });
+        if (!mountedRef.current) return;
+
+        if (page === 1) {
+          dates = chunk?.dates || [];
+          totalRecords = Number(chunk?.total || 0);
+        }
+
+        const chunkEmployees = Array.isArray(chunk?.employees) ? chunk.employees : [];
+        allEmployees.push(...chunkEmployees);
+
+        setExportProgress({
+          phase: 'fetching',
+          loaded: allEmployees.length,
+          total: totalRecords,
+        });
+
+        if (!chunk?.hasMore || chunkEmployees.length === 0) {
+          break;
+        }
+        page += 1;
+      }
+
+      if (allEmployees.length === 0) {
         setError('No attendance records found matching the selected filters.');
-        setExporting(false);
         return;
       }
+
+      const gridData = {
+        dateFrom,
+        dateTo,
+        dates,
+        employees: allEmployees,
+        total: allEmployees.length,
+      };
+
+      setExportProgress({ phase: 'building', loaded: allEmployees.length, total: allEmployees.length });
 
       const roleObj = roles.find((r) => String(r._id || r.id) === String(selectedRoleId));
       const roleName = roleObj ? roleObj.name : 'All Roles';
@@ -250,15 +303,21 @@ export default function AttendanceHistoryExportModal({
         generatedBy: user?.name || user?.username || 'Administrator',
       });
 
-      setSuccess(`Exported ${gridData.employees.length} employee records successfully.`);
+      if (!mountedRef.current) return;
+      setSuccess(`Exported ${allEmployees.length} employee records successfully.`);
       setTimeout(() => {
-        onClose();
+        if (mountedRef.current) onClose();
       }, 1200);
     } catch (err) {
       console.error('Export Excel failed:', err);
-      setError(err.message || 'Failed to generate attendance Excel report.');
+      if (mountedRef.current) {
+        setError(err.message || 'Failed to generate attendance Excel report.');
+      }
     } finally {
-      setExporting(false);
+      if (mountedRef.current) {
+        setExporting(false);
+        setExportProgress(null);
+      }
     }
   };
 
@@ -275,7 +334,7 @@ export default function AttendanceHistoryExportModal({
         backdropFilter: 'blur(4px)',
         zIndex: 9999,
       }}
-      onClick={onClose}
+      onClick={() => !exporting && onClose()}
     >
       <div
         className="reports-slide-modal"
@@ -336,7 +395,7 @@ export default function AttendanceHistoryExportModal({
           <button
             type="button"
             className="reports-slide-modal__close"
-            onClick={onClose}
+            onClick={() => !exporting && onClose()}
             title="Close"
             aria-label="Close"
             disabled={exporting}
@@ -654,7 +713,7 @@ export default function AttendanceHistoryExportModal({
           <button
             type="button"
             className="btn-secondary"
-            onClick={onClose}
+            onClick={() => !exporting && onClose()}
             disabled={exporting}
             style={{ minWidth: '80px' }}
           >
@@ -690,7 +749,13 @@ export default function AttendanceHistoryExportModal({
                   <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
                   <path d="M12 2a10 10 0 0 1 10 10" />
                 </svg>
-                <span>Generating Excel…</span>
+                <span>
+                  {exportProgress?.phase === 'fetching'
+                    ? exportProgress.total > 0
+                      ? `Fetching ${exportProgress.loaded} / ${exportProgress.total}…`
+                      : `Fetching ${exportProgress.loaded}…`
+                    : 'Generating Excel…'}
+                </span>
               </>
             ) : (
               <>

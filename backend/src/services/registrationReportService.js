@@ -1092,7 +1092,7 @@ export async function listRegistrationReports({ search = '', limit = 100, divisi
         displayPhone: display.displayPhone,
         registrationCode: reg.registrationCode,
         roleName: reg.roleId?.name || '—',
-        photoUrl: photoUrlFromPath(reg.photoPath),
+        photoUrl: isExport ? null : photoUrlFromPath(reg.photoPath),
         totalScans: stats.totalScans || 0,
         lastScanAt: stats.lastScanAt || null,
         activeDivisionName: activeSession?.divisionName || null,
@@ -1625,7 +1625,7 @@ export async function getDailyPassByRole({ divisionIds = null, date = null, date
           registrationId: reg._id.toString(),
           displayName: display.displayName,
           registrationCode: reg.registrationCode,
-          photoUrl: photoUrlFromPath(reg.photoPath),
+          photoUrl: isExport ? null : photoUrlFromPath(reg.photoPath),
           hadActivityToday,
           hadGateActivity,
           activitySeenToday,
@@ -1818,19 +1818,38 @@ export async function getAttendanceHistoryGrid({
     }
   }
 
-  // Get total count from DB directly
-  const total = await Registration.countDocuments(regQuery);
+  // Get total count and current page registrations in parallel.
+  // Sort with _id tie-breaker so paginated export chunks never skip/duplicate rows.
   const startIdx = (pageN - 1) * limitN;
+  const regSelect = {
+    _id: 1,
+    formData: 1,
+    registrationCode: 1,
+    roleId: 1,
+    payFrequency: 1,
+    formId: 1,
+    createdAt: 1,
+    ...(isExport ? {} : { photoPath: 1 }),
+    customPayDays: 1,
+    payAmount: 1,
+    displayName: 1,
+    displayPhone: 1,
+    selections: 1,
+    workingHours: 1,
+    shiftId: 1,
+  };
 
-  // Fetch only the registrations for the current page
-  const pageRegs = await Registration.find(regQuery)
-    .select({ _id: 1, formData: 1, registrationCode: 1, roleId: 1, payFrequency: 1, formId: 1, createdAt: 1, photoPath: 1, customPayDays: 1, payAmount: 1, displayName: 1, displayPhone: 1, selections: 1, workingHours: 1, shiftId: 1 })
-    .populate('roleId', 'name slug')
-    .populate('formId', 'fields')
-    .sort({ createdAt: 1 })
-    .skip(startIdx)
-    .limit(limitN)
-    .lean();
+  const [total, pageRegs] = await Promise.all([
+    Registration.countDocuments(regQuery),
+    Registration.find(regQuery)
+      .select(regSelect)
+      .populate('roleId', 'name slug')
+      .populate('formId', 'fields')
+      .sort({ createdAt: 1, _id: 1 })
+      .skip(startIdx)
+      .limit(limitN)
+      .lean(),
+  ]);
 
   pageRegs.forEach(reg => {
     reg._display = buildDisplayInfo(reg.formData || {}, reg.formId?.fields || []);
@@ -1838,21 +1857,23 @@ export async function getAttendanceHistoryGrid({
 
   const pageIds = pageRegs.map(r => r._id);
 
-  // Extract global selections using MongoDB aggregation for all verified registrations
+  // Extract global selections only for initial UI load (skip during export/pagination)
   const globalSelectionOptions = {};
-  try {
-    const optionsAgg = await Registration.aggregate([
-      { $match: { status: REGISTRATION_STATUS.VERIFIED } },
-      { $unwind: "$selections" },
-      { $group: { _id: { label: "$selections.label", value: "$selections.value" } } }
-    ]);
-    for (const { _id } of optionsAgg) {
-      if (!_id || !_id.label || !_id.value) continue;
-      if (!globalSelectionOptions[_id.label]) globalSelectionOptions[_id.label] = new Set();
-      globalSelectionOptions[_id.label].add(_id.value);
+  if (!isExport && pageN === 1) {
+    try {
+      const optionsAgg = await Registration.aggregate([
+        { $match: { status: REGISTRATION_STATUS.VERIFIED } },
+        { $unwind: "$selections" },
+        { $group: { _id: { label: "$selections.label", value: "$selections.value" } } }
+      ]);
+      for (const { _id } of optionsAgg) {
+        if (!_id || !_id.label || !_id.value) continue;
+        if (!globalSelectionOptions[_id.label]) globalSelectionOptions[_id.label] = new Set();
+        globalSelectionOptions[_id.label].add(_id.value);
+      }
+    } catch (e) {
+      console.error('Failed to aggregate global selection options:', e.message);
     }
-  } catch (e) {
-    console.error('Failed to aggregate global selection options:', e.message);
   }
 
   if (pageIds.length === 0) {
@@ -1959,23 +1980,15 @@ export async function getAttendanceHistoryGrid({
     logsByRegDate.get(key).push(log);
   }
 
-  const shiftMap = await loadShiftMap(collectShiftIdsFromPasses(passes));
-
   // Dates absorbed into a previous overnight shift row — marked blank per registration.
   const absorbedByReg = buildAbsorbedDatesByReg(passByRegDate);
 
-  // Manual admin status overrides across all registrations on this page.
-  const overrideMap = await loadOverrideMapForRegistrations(
-    orderedRegs.map((reg) => reg._id),
-    from,
-    toDate
-  );
-
-  const lockedDateSets = await loadLockedDateSetsByRegistration(
-    orderedRegs.map((reg) => reg._id),
-    from,
-    toDate
-  );
+  const pageRegIds = orderedRegs.map((reg) => reg._id);
+  const [shiftMap, overrideMap, lockedDateSets] = await Promise.all([
+    loadShiftMap(collectShiftIdsFromPasses(passes)),
+    loadOverrideMapForRegistrations(pageRegIds, from, toDate),
+    loadLockedDateSetsByRegistration(pageRegIds, from, toDate),
+  ]);
 
   const employees = orderedRegs
     .map((reg) => {
@@ -2035,7 +2048,7 @@ export async function getAttendanceHistoryGrid({
         displayPhone: display.displayPhone || null,
         registrationCode: reg.registrationCode,
         roleName: role?.name || '—',
-        photoUrl: photoUrlFromPath(reg.photoPath),
+        photoUrl: isExport ? null : photoUrlFromPath(reg.photoPath),
         registeredAt: registeredAt?.toISOString?.() || registeredAt,
         selections: display.selections || [],
         payFrequency: reg.payFrequency || null,
