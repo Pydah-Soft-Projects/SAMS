@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom';
 import { api } from '@/lib/api/client';
 import { downloadAttendanceHistoryExcel } from '@/lib/attendanceHistoryExport';
 
-const EXPORT_CHUNK_SIZE = 200;
+const EXPORT_CHUNK_SIZE = 500;
+const EXPORT_CONCURRENCY = 4;
 const MAX_EXPORT_RECORDS = 50000;
 
 const FALLBACK_LABOUR_TYPES = [
@@ -238,39 +239,65 @@ export default function AttendanceHistoryExportModal({
         baseParams.search = initialFilters.search;
       }
 
-      // Fetch in paginated chunks so large datasets never hit proxy/client timeouts
-      const allEmployees = [];
-      let dates = [];
-      let totalRecords = 0;
-      let page = 1;
+      // Fetch page 1 first to learn total count & dates, then fetch remaining pages in parallel.
+      const firstChunk = await api.reports.attendanceHistory({
+        ...baseParams,
+        page: 1,
+        limit: EXPORT_CHUNK_SIZE,
+      });
+      if (!mountedRef.current) return;
 
-      while (allEmployees.length < MAX_EXPORT_RECORDS) {
-        const chunk = await api.reports.attendanceHistory({
-          ...baseParams,
-          page,
-          limit: EXPORT_CHUNK_SIZE,
-        });
+      const dates = firstChunk?.dates || [];
+      const totalRecords = Number(firstChunk?.total || 0);
+      const firstEmployees = Array.isArray(firstChunk?.employees) ? firstChunk.employees : [];
+
+      let loadedCount = firstEmployees.length;
+      setExportProgress({
+        phase: 'fetching',
+        loaded: loadedCount,
+        total: totalRecords,
+      });
+
+      const cappedTotal = Math.min(totalRecords || loadedCount, MAX_EXPORT_RECORDS);
+      const totalPages = firstChunk?.hasMore
+        ? Math.max(1, Math.ceil(cappedTotal / EXPORT_CHUNK_SIZE))
+        : 1;
+
+      const pageBuckets = new Array(totalPages);
+      pageBuckets[0] = firstEmployees;
+
+      if (totalPages > 1) {
+        let nextPage = 2;
+        const worker = async () => {
+          while (nextPage <= totalPages) {
+            const p = nextPage;
+            nextPage += 1;
+            const chunk = await api.reports.attendanceHistory({
+              ...baseParams,
+              page: p,
+              limit: EXPORT_CHUNK_SIZE,
+            });
+            if (!mountedRef.current) return;
+            const chunkEmployees = Array.isArray(chunk?.employees) ? chunk.employees : [];
+            pageBuckets[p - 1] = chunkEmployees;
+            loadedCount += chunkEmployees.length;
+            setExportProgress({
+              phase: 'fetching',
+              loaded: Math.min(loadedCount, cappedTotal),
+              total: totalRecords,
+            });
+          }
+        };
+
+        const workers = Array.from(
+          { length: Math.min(EXPORT_CONCURRENCY, totalPages - 1) },
+          () => worker()
+        );
+        await Promise.all(workers);
         if (!mountedRef.current) return;
-
-        if (page === 1) {
-          dates = chunk?.dates || [];
-          totalRecords = Number(chunk?.total || 0);
-        }
-
-        const chunkEmployees = Array.isArray(chunk?.employees) ? chunk.employees : [];
-        allEmployees.push(...chunkEmployees);
-
-        setExportProgress({
-          phase: 'fetching',
-          loaded: allEmployees.length,
-          total: totalRecords,
-        });
-
-        if (!chunk?.hasMore || chunkEmployees.length === 0) {
-          break;
-        }
-        page += 1;
       }
+
+      const allEmployees = pageBuckets.flat().slice(0, MAX_EXPORT_RECORDS);
 
       if (allEmployees.length === 0) {
         setError('No attendance records found matching the selected filters.');

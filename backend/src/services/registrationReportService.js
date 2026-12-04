@@ -382,16 +382,37 @@ function toObjectIdArray(ids) {
     .map((id) => new mongoose.Types.ObjectId(id));
 }
 
+const DIVISION_ACTIVITY_CACHE_TTL_MS = 15_000;
+const divisionActivityCache = new Map();
+
 /**
  * Registration ids that have any check-in activity (granted gate log or day pass)
  * inside the given divisions, optionally constrained to a date range.
+ * Caches in-flight/recent results briefly so parallel export chunks share one DB scan.
  */
 async function registrationIdsWithDivisionActivity(divisionObjIds, { from, toDate } = {}) {
-  return registrationIdsWithActivity({
+  const key = `${(divisionObjIds || []).map((id) => id.toString()).sort().join(',')}|${from || ''}|${toDate || ''}`;
+  const now = Date.now();
+  const cached = divisionActivityCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+
+  const promise = registrationIdsWithActivity({
     from,
     toDate,
     divisionObjIds: divisionObjIds?.length ? divisionObjIds : null,
+  }).catch((err) => {
+    divisionActivityCache.delete(key);
+    throw err;
   });
+
+  if (divisionActivityCache.size > 50) {
+    const oldestKey = divisionActivityCache.keys().next().value;
+    divisionActivityCache.delete(oldestKey);
+  }
+  divisionActivityCache.set(key, { promise, expiresAt: now + DIVISION_ACTIVITY_CACHE_TTL_MS });
+  return promise;
 }
 
 /**
@@ -1840,7 +1861,7 @@ export async function getAttendanceHistoryGrid({
   };
 
   const [total, pageRegs] = await Promise.all([
-    Registration.countDocuments(regQuery),
+    isExport && pageN > 1 ? Promise.resolve(null) : Registration.countDocuments(regQuery),
     Registration.find(regQuery)
       .select(regSelect)
       .populate('roleId', 'name slug')
@@ -1987,7 +2008,7 @@ export async function getAttendanceHistoryGrid({
   const [shiftMap, overrideMap, lockedDateSets] = await Promise.all([
     loadShiftMap(collectShiftIdsFromPasses(passes)),
     loadOverrideMapForRegistrations(pageRegIds, from, toDate),
-    loadLockedDateSetsByRegistration(pageRegIds, from, toDate),
+    isExport ? Promise.resolve(new Map()) : loadLockedDateSetsByRegistration(pageRegIds, from, toDate),
   ]);
 
   const employees = orderedRegs
@@ -1999,7 +2020,7 @@ export async function getAttendanceHistoryGrid({
       const absorbedDates = absorbedByReg.get(regId) || new Set();
       const lockedDates = lockedDateSets.get(regId) || new Set();
 
-      const days = applyPayLocksToDays(dates.map((date) => {
+      const resolvedDays = dates.map((date) => {
         // Suppress dates absorbed into the previous overnight shift row
         if (absorbedDates.has(date)) {
           return {
@@ -2038,7 +2059,34 @@ export async function getAttendanceHistoryGrid({
           return day;
         }
         return applyDayOverride(day, override);
-      }), lockedDates);
+      });
+
+      const days = isExport ? resolvedDays : applyPayLocksToDays(resolvedDays, lockedDates);
+
+      if (isExport) {
+        return {
+          registrationId: regId,
+          displayName: display.displayName,
+          registrationCode: reg.registrationCode,
+          roleName: role?.name || '—',
+          selections: display.selections || [],
+          payAmount: reg.payAmount ?? null,
+          summary: summarizeAttendanceDays(days),
+          payment: calculatePaymentSummary({
+            payFrequency: reg.payFrequency,
+            customPayDays: reg.customPayDays,
+            payAmount: reg.payAmount,
+            days,
+          }),
+          days: days.map((d) => ({
+            date: d.date,
+            status: d.status,
+            code: d.code,
+            shiftName: d.shiftName,
+            activityHours: d.activityHours,
+          })),
+        };
+      }
 
       const unlockedDays = days.filter((day) => !day.payLocked);
 
@@ -2048,7 +2096,7 @@ export async function getAttendanceHistoryGrid({
         displayPhone: display.displayPhone || null,
         registrationCode: reg.registrationCode,
         roleName: role?.name || '—',
-        photoUrl: isExport ? null : photoUrlFromPath(reg.photoPath),
+        photoUrl: photoUrlFromPath(reg.photoPath),
         registeredAt: registeredAt?.toISOString?.() || registeredAt,
         selections: display.selections || [],
         payFrequency: reg.payFrequency || null,
@@ -2096,7 +2144,7 @@ export async function getAttendanceHistoryGrid({
     page: pageN,
     limit: limitN,
     total,
-    hasMore: startIdx + limitN < total,
+    hasMore: total != null ? startIdx + limitN < total : pageRegs.length === limitN,
   };
 }
 
