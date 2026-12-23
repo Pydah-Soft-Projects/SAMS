@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import mongoose from 'mongoose';
+import QRCode from 'qrcode';
 import HrmsDepartment from '../models/HrmsDepartment.js';
 import HrmsSubDepartment from '../models/HrmsSubDepartment.js';
 import HrmsDesignation from '../models/HrmsDesignation.js';
@@ -29,6 +30,224 @@ function escapeRegex(value) {
   return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function parseGeoTagInput(geoTagInput) {
+  if (geoTagInput === undefined) return { provided: false };
+  if (geoTagInput === null) {
+    return {
+      provided: true,
+      value: { latitude: null, longitude: null, radius: 100, address: '' },
+    };
+  }
+  if (typeof geoTagInput !== 'object') {
+    return { error: 'geoTag must be an object', status: 400 };
+  }
+
+  const rawLat = geoTagInput.latitude;
+  const rawLng = geoTagInput.longitude;
+  const hasLat = rawLat !== undefined && rawLat !== null && String(rawLat).trim() !== '';
+  const hasLng = rawLng !== undefined && rawLng !== null && String(rawLng).trim() !== '';
+
+  if (hasLat !== hasLng) {
+    return { error: 'Both latitude and longitude are required when setting a geo-tag', status: 400 };
+  }
+
+  let latitude = null;
+  let longitude = null;
+  if (hasLat && hasLng) {
+    latitude = Number(rawLat);
+    longitude = Number(rawLng);
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) {
+      return { error: 'Latitude must be between -90 and 90', status: 400 };
+    }
+    if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      return { error: 'Longitude must be between -180 and 180', status: 400 };
+    }
+  }
+
+  let radius = 100;
+  if (geoTagInput.radius !== undefined && geoTagInput.radius !== null && String(geoTagInput.radius).trim() !== '') {
+    radius = Number(geoTagInput.radius);
+    if (!Number.isFinite(radius) || radius < 1 || radius > 100000) {
+      return { error: 'Geo-tag radius must be between 1 and 100000 meters', status: 400 };
+    }
+  }
+
+  const address = geoTagInput.address !== undefined ? String(geoTagInput.address || '').trim() : '';
+
+  return {
+    provided: true,
+    value: { latitude, longitude, radius, address },
+  };
+}
+
+function normalizeSubDepartment(sub) {
+  if (!sub) return sub;
+  const rawList = Array.isArray(sub.departmentIds) && sub.departmentIds.length > 0
+    ? sub.departmentIds
+    : sub.departmentId
+      ? [sub.departmentId]
+      : [];
+  const seen = new Set();
+  const departmentIds = [];
+  for (const item of rawList) {
+    if (!item) continue;
+    const key = String(item._id || item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      departmentIds.push(item);
+    }
+  }
+  return {
+    ...sub,
+    departmentIds,
+    departmentId: departmentIds[0] || null,
+  };
+}
+
+async function resolveDepartmentIdsInput(departmentIdsInput, departmentIdInput) {
+  let raw = [];
+  if (departmentIdsInput !== undefined) {
+    if (!Array.isArray(departmentIdsInput)) {
+      return { error: 'departmentIds must be an array', status: 400 };
+    }
+    raw = departmentIdsInput;
+  } else if (departmentIdInput !== undefined) {
+    raw = departmentIdInput ? [departmentIdInput] : [];
+  } else {
+    return { provided: false, ids: [] };
+  }
+
+  const uniqueIds = [...new Set(raw.map((id) => String(id || '').trim()).filter(Boolean))];
+  for (const id of uniqueIds) {
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return { error: 'Invalid HRMS Department ID', status: 400 };
+    }
+  }
+
+  if (uniqueIds.length > 0) {
+    const foundCount = await HrmsDepartment.countDocuments({ _id: { $in: uniqueIds } });
+    if (foundCount !== uniqueIds.length) {
+      return { error: 'One or more selected HRMS Departments were not found', status: 404 };
+    }
+  }
+
+  return { provided: true, ids: uniqueIds };
+}
+
+function normalizeDesignation(desig) {
+  if (!desig) return desig;
+  const rawMappings = Array.isArray(desig.subDepartmentMappings) && desig.subDepartmentMappings.length > 0
+    ? desig.subDepartmentMappings
+    : null;
+
+  let subDepartmentMappings = [];
+  if (rawMappings) {
+    const seen = new Set();
+    for (const m of rawMappings) {
+      if (!m?.subDepartmentId) continue;
+      const key = String(m.subDepartmentId._id || m.subDepartmentId);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      subDepartmentMappings.push({
+        subDepartmentId: m.subDepartmentId,
+        requiredManpower: Number(m.requiredManpower) || 0,
+      });
+    }
+  } else {
+    const rawList = Array.isArray(desig.subDepartmentIds) && desig.subDepartmentIds.length > 0
+      ? desig.subDepartmentIds
+      : desig.subDepartmentId
+        ? [desig.subDepartmentId]
+        : [];
+    const seen = new Set();
+    rawList.forEach((item, idx) => {
+      if (!item) return;
+      const key = String(item._id || item);
+      if (seen.has(key)) return;
+      seen.add(key);
+      subDepartmentMappings.push({
+        subDepartmentId: item,
+        requiredManpower: idx === 0 ? Number(desig.requiredManpower) || 0 : 0,
+      });
+    });
+  }
+
+  const subDepartmentIds = subDepartmentMappings.map((m) => m.subDepartmentId);
+  const totalManpower =
+    subDepartmentMappings.length > 0
+      ? subDepartmentMappings.reduce((sum, m) => sum + (Number(m.requiredManpower) || 0), 0)
+      : Number(desig.requiredManpower) || 0;
+
+  return {
+    ...desig,
+    subDepartmentMappings,
+    subDepartmentIds,
+    subDepartmentId: subDepartmentIds[0] || null,
+    requiredManpower: totalManpower,
+  };
+}
+
+async function resolveSubDepartmentMappingsInput(
+  mappingsInput,
+  subDepartmentIdsInput,
+  subDepartmentIdInput,
+  fallbackManpower = 0
+) {
+  let rawEntries = null;
+  if (mappingsInput !== undefined) {
+    if (!Array.isArray(mappingsInput)) {
+      return { error: 'subDepartmentMappings must be an array', status: 400 };
+    }
+    rawEntries = mappingsInput.map((entry) => ({
+      subDepartmentId: String(entry?.subDepartmentId?._id || entry?.subDepartmentId || '').trim(),
+      requiredManpower: entry?.requiredManpower,
+    }));
+  } else if (subDepartmentIdsInput !== undefined) {
+    if (!Array.isArray(subDepartmentIdsInput)) {
+      return { error: 'subDepartmentIds must be an array', status: 400 };
+    }
+    rawEntries = subDepartmentIdsInput.map((id, idx) => ({
+      subDepartmentId: String(id || '').trim(),
+      requiredManpower: idx === 0 ? fallbackManpower : 0,
+    }));
+  } else if (subDepartmentIdInput !== undefined) {
+    rawEntries = subDepartmentIdInput
+      ? [{ subDepartmentId: String(subDepartmentIdInput).trim(), requiredManpower: fallbackManpower }]
+      : [];
+  } else {
+    return { provided: false, mappings: [], ids: [], docs: [], totalManpower: 0 };
+  }
+
+  const mapById = new Map();
+  for (const entry of rawEntries) {
+    if (!entry.subDepartmentId) continue;
+    if (!mongoose.Types.ObjectId.isValid(entry.subDepartmentId)) {
+      return { error: 'Invalid HRMS Sub-Department ID', status: 400 };
+    }
+    const parsedCount = parseRequiredManpower(entry.requiredManpower);
+    if (parsedCount === null) {
+      return { error: 'Manpower required must be a non-negative whole number', status: 400 };
+    }
+    mapById.set(entry.subDepartmentId, {
+      subDepartmentId: entry.subDepartmentId,
+      requiredManpower: parsedCount,
+    });
+  }
+
+  const mappings = [...mapById.values()];
+  const ids = mappings.map((m) => m.subDepartmentId);
+  let docs = [];
+  if (ids.length > 0) {
+    docs = await HrmsSubDepartment.find({ _id: { $in: ids } }).lean();
+    if (docs.length !== ids.length) {
+      return { error: 'One or more selected HRMS Sub-Departments were not found', status: 404 };
+    }
+  }
+
+  const totalManpower = mappings.reduce((sum, m) => sum + m.requiredManpower, 0);
+  return { provided: true, mappings, ids, docs, totalManpower };
+}
+
 // ─── Dashboard ───────────────────────────────────────────────────────────────
 
 router.get(
@@ -46,18 +265,34 @@ router.get(
     ] = await Promise.all([
       HrmsDepartment.find({}).sort({ createdAt: -1 }).lean(),
       HrmsSubDepartment.find({})
+        .populate('departmentIds', 'name code isActive')
         .populate('departmentId', 'name code isActive')
         .sort({ createdAt: -1 })
         .lean(),
       HrmsDesignation.find({})
         .populate('departmentId', 'name code isActive')
+        .populate('subDepartmentIds', 'name code isActive')
         .populate('subDepartmentId', 'name code isActive')
+        .populate('subDepartmentMappings.subDepartmentId', 'name code isActive')
         .sort({ createdAt: -1 })
         .lean(),
       HrmsSubDepartment.aggregate([
         {
+          $project: {
+            isActive: 1,
+            deptRefs: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ['$departmentIds', []] } }, 0] },
+                '$departmentIds',
+                { $cond: [{ $ne: ['$departmentId', null] }, ['$departmentId'], []] },
+              ],
+            },
+          },
+        },
+        { $unwind: '$deptRefs' },
+        {
           $group: {
-            _id: '$departmentId',
+            _id: '$deptRefs',
             totalCount: { $sum: 1 },
             activeCount: {
               $sum: { $cond: [{ $eq: ['$isActive', true] }, 1, 0] },
@@ -148,8 +383,8 @@ router.get(
       },
       departmentBreakdown,
       recentDepartments: departments.slice(0, 5),
-      recentSubDepartments: subDepartments.slice(0, 5),
-      recentDesignations: designations.slice(0, 5),
+      recentSubDepartments: subDepartments.slice(0, 5).map(normalizeSubDepartment),
+      recentDesignations: designations.slice(0, 5).map(normalizeDesignation),
     });
   })
 );
@@ -173,7 +408,19 @@ router.get(
     const [departments, subDeptCounts] = await Promise.all([
       HrmsDepartment.find(filter).sort({ createdAt: -1 }).lean(),
       HrmsSubDepartment.aggregate([
-        { $group: { _id: '$departmentId', count: { $sum: 1 } } },
+        {
+          $project: {
+            deptRefs: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ['$departmentIds', []] } }, 0] },
+                '$departmentIds',
+                { $cond: [{ $ne: ['$departmentId', null] }, ['$departmentId'], []] },
+              ],
+            },
+          },
+        },
+        { $unwind: '$deptRefs' },
+        { $group: { _id: '$deptRefs', count: { $sum: 1 } } },
       ]),
     ]);
 
@@ -198,8 +445,54 @@ router.get(
     const department = await HrmsDepartment.findById(req.params.id).lean();
     if (!department) return res.status(404).json({ error: 'HRMS Department not found' });
 
-    const subDepartmentCount = await HrmsSubDepartment.countDocuments({ departmentId: department._id });
+    const subDepartmentCount = await HrmsSubDepartment.countDocuments({
+      $or: [{ departmentIds: department._id }, { departmentId: department._id }],
+    });
     res.json({ ...department, subDepartmentCount });
+  })
+);
+
+router.get(
+  '/departments/:id/qr',
+  requireAnyPermission(['hrms', 'hrms_departments'], 'read'),
+  asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid department ID' });
+    }
+    const department = await HrmsDepartment.findById(req.params.id).lean();
+    if (!department) return res.status(404).json({ error: 'HRMS Department not found' });
+
+    const hasGeo =
+      department.geoTag?.latitude !== null &&
+      department.geoTag?.latitude !== undefined &&
+      department.geoTag?.longitude !== null &&
+      department.geoTag?.longitude !== undefined;
+
+    const qrPayload = JSON.stringify({
+      type: 'hrms_department',
+      departmentId: String(department._id),
+      name: department.name,
+      code: department.code || '',
+      slug: department.slug,
+      ...(hasGeo
+        ? {
+            geoTag: {
+              latitude: department.geoTag.latitude,
+              longitude: department.geoTag.longitude,
+              radius: department.geoTag.radius || 100,
+              address: department.geoTag.address || '',
+            },
+          }
+        : {}),
+    });
+
+    const qrDataUrl = await QRCode.toDataURL(qrPayload, {
+      width: 320,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    });
+
+    res.json({ qrDataUrl, qrPayload, department });
   })
 );
 
@@ -207,9 +500,14 @@ router.post(
   '/departments',
   requirePermission('hrms_departments', 'write'),
   asyncHandler(async (req, res) => {
-    const { name, code, headName, description, isActive, metadata } = req.body;
+    const { name, code, headName, description, geoTag, isActive, metadata } = req.body;
     if (!name?.trim()) {
       return res.status(400).json({ error: 'Department name is required' });
+    }
+
+    const parsedGeo = parseGeoTagInput(geoTag);
+    if (parsedGeo.error) {
+      return res.status(parsedGeo.status).json({ error: parsedGeo.error });
     }
 
     const slug = slugify(req.body.slug || name);
@@ -228,6 +526,7 @@ router.post(
       slug,
       headName: headName ? String(headName).trim() : '',
       description: description ? String(description).trim() : '',
+      ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       metadata: metadata || {},
     });
@@ -244,8 +543,16 @@ router.put(
       return res.status(400).json({ error: 'Invalid department ID' });
     }
 
-    const { name, code, headName, description, isActive, metadata } = req.body;
+    const { name, code, headName, description, geoTag, isActive, metadata } = req.body;
     const updates = {};
+
+    if (geoTag !== undefined) {
+      const parsedGeo = parseGeoTagInput(geoTag);
+      if (parsedGeo.error) {
+        return res.status(parsedGeo.status).json({ error: parsedGeo.error });
+      }
+      updates.geoTag = parsedGeo.value;
+    }
 
     if (name !== undefined) {
       if (!name?.trim()) return res.status(400).json({ error: 'Department name is required' });
@@ -271,7 +578,9 @@ router.put(
 
     if (!department) return res.status(404).json({ error: 'HRMS Department not found' });
 
-    const subDepartmentCount = await HrmsSubDepartment.countDocuments({ departmentId: department._id });
+    const subDepartmentCount = await HrmsSubDepartment.countDocuments({
+      $or: [{ departmentIds: department._id }, { departmentId: department._id }],
+    });
     res.json({ ...department, subDepartmentCount });
   })
 );
@@ -284,10 +593,12 @@ router.delete(
       return res.status(400).json({ error: 'Invalid department ID' });
     }
 
-    const subCount = await HrmsSubDepartment.countDocuments({ departmentId: req.params.id });
+    const subCount = await HrmsSubDepartment.countDocuments({
+      $or: [{ departmentIds: req.params.id }, { departmentId: req.params.id }],
+    });
     if (subCount > 0) {
       return res.status(400).json({
-        error: `Cannot delete department with ${subCount} sub-department(s). Delete its sub-departments first.`,
+        error: `Cannot delete department with ${subCount} tagged sub-department(s). Untag them first.`,
       });
     }
 
@@ -304,33 +615,75 @@ router.get(
   '/sub-departments',
   requireAnyPermission(['hrms', 'hrms_sub_departments', 'hrms_designations'], 'read'),
   asyncHandler(async (req, res) => {
-    const filter = {};
+    const andClauses = [];
     if (req.query.departmentId) {
       if (!mongoose.Types.ObjectId.isValid(req.query.departmentId)) {
         return res.status(400).json({ error: 'Invalid departmentId filter' });
       }
-      filter.departmentId = req.query.departmentId;
+      andClauses.push({
+        $or: [{ departmentIds: req.query.departmentId }, { departmentId: req.query.departmentId }],
+      });
+    } else if (req.query.untagged === 'true') {
+      andClauses.push({
+        $and: [
+          { $or: [{ departmentIds: { $exists: false } }, { departmentIds: { $size: 0 } }] },
+          { departmentId: null },
+        ],
+      });
     }
-    if (req.query.isActive === 'true') filter.isActive = true;
-    if (req.query.isActive === 'false') filter.isActive = false;
+
+    if (req.query.isActive === 'true') andClauses.push({ isActive: true });
+    if (req.query.isActive === 'false') andClauses.push({ isActive: false });
 
     const search = String(req.query.search || '').trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), 'i');
-      filter.$or = [{ name: regex }, { code: regex }, { headName: regex }, { description: regex }];
+      andClauses.push({
+        $or: [{ name: regex }, { code: regex }, { headName: regex }, { description: regex }],
+      });
     }
+
+    const filter = andClauses.length > 0 ? { $and: andClauses } : {};
 
     const [subDepartments, designationCounts] = await Promise.all([
       HrmsSubDepartment.find(filter)
+        .populate('departmentIds', 'name code isActive')
         .populate('departmentId', 'name code isActive')
         .sort({ createdAt: -1 })
         .lean(),
       HrmsDesignation.aggregate([
         {
+          $project: {
+            entries: {
+              $cond: [
+                { $gt: [{ $size: { $ifNull: ['$subDepartmentMappings', []] } }, 0] },
+                '$subDepartmentMappings',
+                {
+                  $map: {
+                    input: {
+                      $cond: [
+                        { $gt: [{ $size: { $ifNull: ['$subDepartmentIds', []] } }, 0] },
+                        '$subDepartmentIds',
+                        { $cond: [{ $ne: ['$subDepartmentId', null] }, ['$subDepartmentId'], []] },
+                      ],
+                    },
+                    as: 'sid',
+                    in: {
+                      subDepartmentId: '$$sid',
+                      requiredManpower: { $ifNull: ['$requiredManpower', 0] },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        { $unwind: '$entries' },
+        {
           $group: {
-            _id: '$subDepartmentId',
+            _id: '$entries.subDepartmentId',
             designationCount: { $sum: 1 },
-            totalRequiredManpower: { $sum: { $ifNull: ['$requiredManpower', 0] } },
+            totalRequiredManpower: { $sum: { $ifNull: ['$entries.requiredManpower', 0] } },
           },
         },
       ]),
@@ -347,12 +700,13 @@ router.get(
     );
 
     const result = subDepartments.map((sub) => {
+      const normalized = normalizeSubDepartment(sub);
       const stats = desigMap.get(String(sub._id)) || {
         designationCount: 0,
         totalRequiredManpower: 0,
       };
       return {
-        ...sub,
+        ...normalized,
         designationCount: stats.designationCount,
         totalRequiredManpower: stats.totalRequiredManpower,
       };
@@ -370,10 +724,11 @@ router.get(
       return res.status(400).json({ error: 'Invalid sub-department ID' });
     }
     const subDept = await HrmsSubDepartment.findById(req.params.id)
+      .populate('departmentIds', 'name code isActive')
       .populate('departmentId', 'name code isActive')
       .lean();
     if (!subDept) return res.status(404).json({ error: 'HRMS Sub-Department not found' });
-    res.json(subDept);
+    res.json(normalizeSubDepartment(subDept));
   })
 );
 
@@ -381,15 +736,13 @@ router.post(
   '/sub-departments',
   requirePermission('hrms_sub_departments', 'write'),
   asyncHandler(async (req, res) => {
-    const { departmentId, name, code, headName, description, isActive, metadata } = req.body;
+    const { departmentIds, departmentId, name, code, headName, description, isActive, metadata } = req.body;
 
-    if (!departmentId || !mongoose.Types.ObjectId.isValid(departmentId)) {
-      return res.status(400).json({ error: 'Valid HRMS Department is required' });
+    const resolvedDepts = await resolveDepartmentIdsInput(departmentIds, departmentId);
+    if (resolvedDepts.error) {
+      return res.status(resolvedDepts.status).json({ error: resolvedDepts.error });
     }
-    const parentDept = await HrmsDepartment.findById(departmentId);
-    if (!parentDept) {
-      return res.status(404).json({ error: 'Selected HRMS Department was not found' });
-    }
+
     if (!name?.trim()) {
       return res.status(400).json({ error: 'Sub-department name is required' });
     }
@@ -399,15 +752,16 @@ router.post(
       return res.status(400).json({ error: 'Sub-department name must contain valid characters' });
     }
 
-    const existing = await HrmsSubDepartment.findOne({ departmentId, slug });
+    const existing = await HrmsSubDepartment.findOne({ slug });
     if (existing) {
       return res.status(409).json({
-        error: `Sub-department "${existing.name}" already exists under ${parentDept.name}`,
+        error: `Sub-department "${existing.name}" already exists`,
       });
     }
 
     const subDept = await HrmsSubDepartment.create({
-      departmentId,
+      departmentIds: resolvedDepts.ids,
+      departmentId: resolvedDepts.ids[0] || null,
       name: name.trim(),
       code: code ? String(code).trim().toUpperCase() : '',
       slug,
@@ -418,10 +772,11 @@ router.post(
     });
 
     const populated = await HrmsSubDepartment.findById(subDept._id)
+      .populate('departmentIds', 'name code isActive')
       .populate('departmentId', 'name code isActive')
       .lean();
 
-    res.status(201).json(populated);
+    res.status(201).json(normalizeSubDepartment(populated));
   })
 );
 
@@ -436,15 +791,11 @@ router.put(
     const existing = await HrmsSubDepartment.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'HRMS Sub-Department not found' });
 
-    const { departmentId, name, code, headName, description, isActive, metadata } = req.body;
-    const targetDeptId = departmentId !== undefined ? departmentId : existing.departmentId;
+    const { departmentIds, departmentId, name, code, headName, description, isActive, metadata } = req.body;
 
-    if (!mongoose.Types.ObjectId.isValid(targetDeptId)) {
-      return res.status(400).json({ error: 'Valid HRMS Department is required' });
-    }
-    if (departmentId !== undefined) {
-      const parentDept = await HrmsDepartment.findById(departmentId);
-      if (!parentDept) return res.status(404).json({ error: 'Selected HRMS Department was not found' });
+    const resolvedDepts = await resolveDepartmentIdsInput(departmentIds, departmentId);
+    if (resolvedDepts.error) {
+      return res.status(resolvedDepts.status).json({ error: resolvedDepts.error });
     }
 
     const targetName = name !== undefined ? name.trim() : existing.name;
@@ -454,20 +805,22 @@ router.put(
     if (!targetSlug) return res.status(400).json({ error: 'Sub-department name must contain valid characters' });
 
     const duplicate = await HrmsSubDepartment.findOne({
-      departmentId: targetDeptId,
       slug: targetSlug,
       _id: { $ne: existing._id },
     });
     if (duplicate) {
       return res.status(409).json({
-        error: `Sub-department "${duplicate.name}" already exists in the selected HRMS department`,
+        error: `Sub-department "${duplicate.name}" already exists`,
       });
     }
 
     const updates = {
-      departmentId: targetDeptId,
       name: targetName,
       slug: targetSlug,
+      ...(resolvedDepts.provided && {
+        departmentIds: resolvedDepts.ids,
+        departmentId: resolvedDepts.ids[0] || null,
+      }),
       ...(code !== undefined && { code: String(code).trim().toUpperCase() }),
       ...(headName !== undefined && { headName: String(headName).trim() }),
       ...(description !== undefined && { description: String(description).trim() }),
@@ -479,10 +832,11 @@ router.put(
       new: true,
       runValidators: true,
     })
+      .populate('departmentIds', 'name code isActive')
       .populate('departmentId', 'name code isActive')
       .lean();
 
-    res.json(updated);
+    res.json(normalizeSubDepartment(updated));
   })
 );
 
@@ -494,10 +848,12 @@ router.delete(
       return res.status(400).json({ error: 'Invalid sub-department ID' });
     }
 
-    const desigCount = await HrmsDesignation.countDocuments({ subDepartmentId: req.params.id });
+    const desigCount = await HrmsDesignation.countDocuments({
+      $or: [{ subDepartmentIds: req.params.id }, { subDepartmentId: req.params.id }],
+    });
     if (desigCount > 0) {
       return res.status(400).json({
-        error: `Cannot delete sub-department with ${desigCount} designation(s). Delete its designations first.`,
+        error: `Cannot delete sub-department with ${desigCount} mapped designation(s). Unmap them first.`,
       });
     }
 
@@ -523,32 +879,45 @@ router.get(
   '/designations',
   requireAnyPermission(['hrms', 'hrms_sub_departments', 'hrms_designations', 'hrms_employee_tagging'], 'read'),
   asyncHandler(async (req, res) => {
-    const filter = {};
+    const andClauses = [];
     if (req.query.departmentId) {
       if (!mongoose.Types.ObjectId.isValid(req.query.departmentId)) {
         return res.status(400).json({ error: 'Invalid departmentId filter' });
       }
-      filter.departmentId = req.query.departmentId;
+      andClauses.push({ departmentId: req.query.departmentId });
     }
     if (req.query.subDepartmentId) {
       if (!mongoose.Types.ObjectId.isValid(req.query.subDepartmentId)) {
         return res.status(400).json({ error: 'Invalid subDepartmentId filter' });
       }
-      filter.subDepartmentId = req.query.subDepartmentId;
+      andClauses.push({
+        $or: [{ subDepartmentIds: req.query.subDepartmentId }, { subDepartmentId: req.query.subDepartmentId }],
+      });
+    } else if (req.query.unmapped === 'true') {
+      andClauses.push({
+        $and: [
+          { $or: [{ subDepartmentIds: { $exists: false } }, { subDepartmentIds: { $size: 0 } }] },
+          { subDepartmentId: null },
+        ],
+      });
     }
-    if (req.query.isActive === 'true') filter.isActive = true;
-    if (req.query.isActive === 'false') filter.isActive = false;
+    if (req.query.isActive === 'true') andClauses.push({ isActive: true });
+    if (req.query.isActive === 'false') andClauses.push({ isActive: false });
 
     const search = String(req.query.search || '').trim();
     if (search) {
       const regex = new RegExp(escapeRegex(search), 'i');
-      filter.$or = [{ name: regex }, { code: regex }, { description: regex }];
+      andClauses.push({ $or: [{ name: regex }, { code: regex }, { description: regex }] });
     }
+
+    const filter = andClauses.length > 0 ? { $and: andClauses } : {};
 
     const [designations, tagCounts] = await Promise.all([
       HrmsDesignation.find(filter)
         .populate('departmentId', 'name code isActive')
+        .populate('subDepartmentIds', 'name code isActive')
         .populate('subDepartmentId', 'name code isActive')
+        .populate('subDepartmentMappings.subDepartmentId', 'name code isActive')
         .sort({ createdAt: -1 })
         .lean(),
       HrmsEmployeeTag.aggregate([
@@ -559,7 +928,7 @@ router.get(
 
     const tagMap = new Map(tagCounts.map((row) => [String(row._id), row.count]));
     const result = designations.map((desig) => ({
-      ...desig,
+      ...normalizeDesignation(desig),
       taggedCount: tagMap.get(String(desig._id)) || 0,
     }));
 
@@ -576,10 +945,12 @@ router.get(
     }
     const designation = await HrmsDesignation.findById(req.params.id)
       .populate('departmentId', 'name code isActive')
+      .populate('subDepartmentIds', 'name code isActive')
       .populate('subDepartmentId', 'name code isActive')
+      .populate('subDepartmentMappings.subDepartmentId', 'name code isActive')
       .lean();
     if (!designation) return res.status(404).json({ error: 'HRMS Designation not found' });
-    res.json(designation);
+    res.json(normalizeDesignation(designation));
   })
 );
 
@@ -587,22 +958,47 @@ router.post(
   '/designations',
   requirePermission('hrms_designations', 'write'),
   asyncHandler(async (req, res) => {
-    const { subDepartmentId, name, code, requiredManpower, description, isActive, metadata } = req.body;
+    const {
+      departmentId,
+      subDepartmentMappings,
+      subDepartmentIds,
+      subDepartmentId,
+      name,
+      code,
+      requiredManpower,
+      description,
+      isActive,
+      metadata,
+    } = req.body;
 
-    if (!subDepartmentId || !mongoose.Types.ObjectId.isValid(subDepartmentId)) {
-      return res.status(400).json({ error: 'Valid HRMS Sub-Department is required' });
+    const parsedFallbackManpower = parseRequiredManpower(requiredManpower);
+    if (parsedFallbackManpower === null) {
+      return res.status(400).json({ error: 'Manpower required must be a non-negative whole number' });
     }
-    const subDept = await HrmsSubDepartment.findById(subDepartmentId);
-    if (!subDept) {
-      return res.status(404).json({ error: 'Selected HRMS Sub-Department was not found' });
+
+    const resolvedSubs = await resolveSubDepartmentMappingsInput(
+      subDepartmentMappings,
+      subDepartmentIds,
+      subDepartmentId,
+      parsedFallbackManpower
+    );
+    if (resolvedSubs.error) {
+      return res.status(resolvedSubs.status).json({ error: resolvedSubs.error });
     }
+
+    const firstSub = resolvedSubs.docs[0] || null;
+    let resolvedDeptId = firstSub?.departmentIds?.[0] || firstSub?.departmentId || null;
+    if (departmentId) {
+      if (!mongoose.Types.ObjectId.isValid(departmentId)) {
+        return res.status(400).json({ error: 'Invalid HRMS Department ID' });
+      }
+      const dept = await HrmsDepartment.findById(departmentId);
+      if (!dept) return res.status(404).json({ error: 'Selected HRMS Department was not found' });
+      resolvedDeptId = dept._id;
+    }
+
     if (!name?.trim()) {
       return res.status(400).json({ error: 'Designation name is required' });
-    }
-
-    const parsedManpower = parseRequiredManpower(requiredManpower);
-    if (parsedManpower === null) {
-      return res.status(400).json({ error: 'Manpower required must be a non-negative whole number' });
     }
 
     const slug = slugify(req.body.slug || name);
@@ -610,20 +1006,29 @@ router.post(
       return res.status(400).json({ error: 'Designation name must contain valid characters' });
     }
 
-    const existing = await HrmsDesignation.findOne({ subDepartmentId, slug });
+    const existing = await HrmsDesignation.findOne({ slug });
     if (existing) {
       return res.status(409).json({
-        error: `Designation "${existing.name}" already exists under ${subDept.name}`,
+        error: `Designation "${existing.name}" already exists`,
       });
     }
 
+    const finalManpower =
+      resolvedSubs.provided && resolvedSubs.mappings.length > 0
+        ? resolvedSubs.totalManpower
+        : resolvedSubs.provided
+          ? 0
+          : parsedFallbackManpower;
+
     const designation = await HrmsDesignation.create({
-      departmentId: subDept.departmentId,
-      subDepartmentId: subDept._id,
+      departmentId: resolvedDeptId,
+      subDepartmentMappings: resolvedSubs.mappings,
+      subDepartmentIds: resolvedSubs.ids,
+      subDepartmentId: resolvedSubs.ids[0] || null,
       name: name.trim(),
       code: code ? String(code).trim().toUpperCase() : '',
       slug,
-      requiredManpower: parsedManpower,
+      requiredManpower: finalManpower,
       description: description ? String(description).trim() : '',
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       metadata: metadata || {},
@@ -631,10 +1036,12 @@ router.post(
 
     const populated = await HrmsDesignation.findById(designation._id)
       .populate('departmentId', 'name code isActive')
+      .populate('subDepartmentIds', 'name code isActive')
       .populate('subDepartmentId', 'name code isActive')
+      .populate('subDepartmentMappings.subDepartmentId', 'name code isActive')
       .lean();
 
-    res.status(201).json(populated);
+    res.status(201).json(normalizeDesignation(populated));
   })
 );
 
@@ -649,21 +1056,59 @@ router.put(
     const existing = await HrmsDesignation.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'HRMS Designation not found' });
 
-    const { subDepartmentId, name, code, requiredManpower, description, isActive, metadata } = req.body;
+    const {
+      departmentId,
+      subDepartmentMappings,
+      subDepartmentIds,
+      subDepartmentId,
+      name,
+      code,
+      requiredManpower,
+      description,
+      isActive,
+      metadata,
+    } = req.body;
 
-    let targetSubDeptId = existing.subDepartmentId;
+    let parsedFallbackManpower = existing.requiredManpower || 0;
+    if (requiredManpower !== undefined) {
+      const parsed = parseRequiredManpower(requiredManpower);
+      if (parsed === null) {
+        return res.status(400).json({ error: 'Manpower required must be a non-negative whole number' });
+      }
+      parsedFallbackManpower = parsed;
+    }
+
+    const resolvedSubs = await resolveSubDepartmentMappingsInput(
+      subDepartmentMappings,
+      subDepartmentIds,
+      subDepartmentId,
+      parsedFallbackManpower
+    );
+    if (resolvedSubs.error) {
+      return res.status(resolvedSubs.status).json({ error: resolvedSubs.error });
+    }
+
     let targetDeptId = existing.departmentId;
+    if (resolvedSubs.provided && departmentId === undefined) {
+      const firstSub = resolvedSubs.docs[0] || null;
+      if (firstSub) {
+        targetDeptId = firstSub.departmentIds?.[0] || firstSub.departmentId || null;
+      } else if (resolvedSubs.ids.length === 0) {
+        targetDeptId = null;
+      }
+    }
 
-    if (subDepartmentId !== undefined) {
-      if (!mongoose.Types.ObjectId.isValid(subDepartmentId)) {
-        return res.status(400).json({ error: 'Valid HRMS Sub-Department is required' });
+    if (departmentId !== undefined) {
+      if (!departmentId) {
+        targetDeptId = null;
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(departmentId)) {
+          return res.status(400).json({ error: 'Invalid HRMS Department ID' });
+        }
+        const dept = await HrmsDepartment.findById(departmentId);
+        if (!dept) return res.status(404).json({ error: 'Selected HRMS Department was not found' });
+        targetDeptId = dept._id;
       }
-      const subDept = await HrmsSubDepartment.findById(subDepartmentId);
-      if (!subDept) {
-        return res.status(404).json({ error: 'Selected HRMS Sub-Department was not found' });
-      }
-      targetSubDeptId = subDept._id;
-      targetDeptId = subDept.departmentId;
     }
 
     const targetName = name !== undefined ? name.trim() : existing.name;
@@ -673,44 +1118,45 @@ router.put(
     if (!targetSlug) return res.status(400).json({ error: 'Designation name must contain valid characters' });
 
     const duplicate = await HrmsDesignation.findOne({
-      subDepartmentId: targetSubDeptId,
       slug: targetSlug,
       _id: { $ne: existing._id },
     });
     if (duplicate) {
       return res.status(409).json({
-        error: `Designation "${duplicate.name}" already exists in the selected sub-department`,
+        error: `Designation "${duplicate.name}" already exists`,
       });
     }
 
     const updates = {
       departmentId: targetDeptId,
-      subDepartmentId: targetSubDeptId,
       name: targetName,
       slug: targetSlug,
+      ...(resolvedSubs.provided && {
+        subDepartmentMappings: resolvedSubs.mappings,
+        subDepartmentIds: resolvedSubs.ids,
+        subDepartmentId: resolvedSubs.ids[0] || null,
+        requiredManpower: resolvedSubs.totalManpower,
+      }),
+      ...(!resolvedSubs.provided && requiredManpower !== undefined && {
+        requiredManpower: parsedFallbackManpower,
+      }),
       ...(code !== undefined && { code: String(code).trim().toUpperCase() }),
       ...(description !== undefined && { description: String(description).trim() }),
       ...(isActive !== undefined && { isActive: Boolean(isActive) }),
       ...(metadata !== undefined && { metadata }),
     };
 
-    if (requiredManpower !== undefined) {
-      const parsedManpower = parseRequiredManpower(requiredManpower);
-      if (parsedManpower === null) {
-        return res.status(400).json({ error: 'Manpower required must be a non-negative whole number' });
-      }
-      updates.requiredManpower = parsedManpower;
-    }
-
     const updated = await HrmsDesignation.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
     })
       .populate('departmentId', 'name code isActive')
+      .populate('subDepartmentIds', 'name code isActive')
       .populate('subDepartmentId', 'name code isActive')
+      .populate('subDepartmentMappings.subDepartmentId', 'name code isActive')
       .lean();
 
-    res.json(updated);
+    res.json(normalizeDesignation(updated));
   })
 );
 
@@ -815,7 +1261,7 @@ router.post(
   '/employee-tags',
   requirePermission('hrms_employee_tagging', 'write'),
   asyncHandler(async (req, res) => {
-    const { designationId, hrmsEmployeeId, sourceId, notes, isActive } = req.body;
+    const { designationId, subDepartmentId, hrmsEmployeeId, sourceId, notes, isActive } = req.body;
 
     if (!designationId || !mongoose.Types.ObjectId.isValid(designationId)) {
       return res.status(400).json({ error: 'Valid HRMS Designation is required' });
@@ -823,6 +1269,11 @@ router.post(
     const designation = await HrmsDesignation.findById(designationId);
     if (!designation) {
       return res.status(404).json({ error: 'Selected HRMS Designation was not found' });
+    }
+
+    let resolvedSubDeptId = designation.subDepartmentIds?.[0] || designation.subDepartmentId || null;
+    if (subDepartmentId && mongoose.Types.ObjectId.isValid(subDepartmentId)) {
+      resolvedSubDeptId = subDepartmentId;
     }
 
     if (!hrmsEmployeeId || !String(hrmsEmployeeId).trim()) {
@@ -844,8 +1295,8 @@ router.post(
     }
 
     const tag = await HrmsEmployeeTag.create({
-      departmentId: designation.departmentId,
-      subDepartmentId: designation.subDepartmentId,
+      departmentId: designation.departmentId || null,
+      subDepartmentId: resolvedSubDeptId,
       designationId: designation._id,
       hrmsEmployeeId: employee._id,
       employeeId: employee.employeeId || '',
@@ -879,7 +1330,7 @@ router.put(
     const existing = await HrmsEmployeeTag.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'Employee tag not found' });
 
-    const { designationId, notes, isActive } = req.body;
+    const { designationId, subDepartmentId, notes, isActive } = req.body;
     const updates = {};
 
     if (designationId !== undefined) {
@@ -890,9 +1341,15 @@ router.put(
       if (!designation) {
         return res.status(404).json({ error: 'Selected HRMS Designation was not found' });
       }
-      updates.departmentId = designation.departmentId;
-      updates.subDepartmentId = designation.subDepartmentId;
+      updates.departmentId = designation.departmentId || null;
+      updates.subDepartmentId =
+        subDepartmentId && mongoose.Types.ObjectId.isValid(subDepartmentId)
+          ? subDepartmentId
+          : designation.subDepartmentIds?.[0] || designation.subDepartmentId || null;
       updates.designationId = designation._id;
+    } else if (subDepartmentId !== undefined) {
+      updates.subDepartmentId =
+        subDepartmentId && mongoose.Types.ObjectId.isValid(subDepartmentId) ? subDepartmentId : null;
     }
 
     if (notes !== undefined) updates.notes = String(notes).trim();

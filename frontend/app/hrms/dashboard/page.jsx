@@ -101,22 +101,22 @@ export default function HrmsDashboardPage() {
       toolbar={
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <WriteAccess module="hrms_departments">
-            <Link href="/hrms/departments?create=1" className="btn btn-primary btn-sm">
+            <Link href="/hrms/departments?create=1" className="btn-primary btn-sm">
               + New Department
             </Link>
           </WriteAccess>
           <WriteAccess module="hrms_sub_departments">
-            <Link href="/hrms/sub-departments?create=1" className="btn btn-secondary btn-sm">
+            <Link href="/hrms/sub-departments?create=1" className="btn-secondary btn-sm">
               + New Sub Department
             </Link>
           </WriteAccess>
           <WriteAccess module="hrms_designations">
-            <Link href="/hrms/designations?create=1" className="btn btn-secondary btn-sm">
+            <Link href="/hrms/designations?create=1" className="btn-secondary btn-sm">
               + New Designation
             </Link>
           </WriteAccess>
           <WriteAccess module="hrms_employee_tagging">
-            <Link href="/hrms/employee-tagging?create=1" className="btn btn-secondary btn-sm">
+            <Link href="/hrms/employee-tagging?create=1" className="btn-secondary btn-sm">
               + Tag Employee
             </Link>
           </WriteAccess>
@@ -202,7 +202,7 @@ export default function HrmsDashboardPage() {
               <p className="section-desc" style={{ margin: 0 }}>Hierarchy breakdown across HRMS units</p>
             </div>
             {can('hrms_departments', 'read') && (
-              <Link href="/hrms/departments" className="btn btn-secondary btn-sm">
+              <Link href="/hrms/departments" className="btn-secondary btn-sm">
                 View All
               </Link>
             )}
@@ -247,7 +247,7 @@ export default function HrmsDashboardPage() {
                       style={{
                         width: `${Math.max((dept.subDepartmentCount / maxSubCount) * 100, dept.subDepartmentCount > 0 ? 6 : 0)}%`,
                         height: '100%',
-                        backgroundColor: dept.isActive ? 'var(--primary)' : 'var(--text-muted)',
+                        backgroundColor: dept.isActive ? 'var(--color-primary)' : 'var(--text-muted)',
                         borderRadius: '4px',
                         transition: 'width 0.3s ease',
                       }}
@@ -266,7 +266,7 @@ export default function HrmsDashboardPage() {
               <p className="section-desc" style={{ margin: 0 }}>Latest standalone HRMS departments</p>
             </div>
             {can('hrms_departments', 'read') && (
-              <Link href="/hrms/departments" className="btn btn-secondary btn-sm">
+              <Link href="/hrms/departments" className="btn-secondary btn-sm">
                 Manage
               </Link>
             )}
@@ -296,7 +296,7 @@ export default function HrmsDashboardPage() {
                     <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                       {dept.name}
                       {dept.code && (
-                        <span className="badge badge-neutral" style={{ marginLeft: 8, fontSize: '0.72rem' }}>
+                        <span className="badge badge-secondary" style={{ marginLeft: 8, fontSize: '0.72rem' }}>
                           {dept.code}
                         </span>
                       )}
@@ -323,7 +323,7 @@ export default function HrmsDashboardPage() {
             <p className="section-desc" style={{ margin: 0 }}>Latest sub-departments linked to HRMS departments</p>
           </div>
           {can('hrms_sub_departments', 'read') && (
-            <Link href="/hrms/sub-departments" className="btn btn-secondary btn-sm">
+            <Link href="/hrms/sub-departments" className="btn-secondary btn-sm">
               Manage Sub Departments
             </Link>
           )}
@@ -336,33 +336,53 @@ export default function HrmsDashboardPage() {
             No HRMS sub-departments created yet.
           </p>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="table-scroll">
+            <table className="reg-table">
               <thead>
                 <tr>
                   <th>Sub Department</th>
                   <th>Code</th>
-                  <th>Parent HRMS Department</th>
+                  <th>Tagged Departments</th>
                   <th>Head</th>
                   <th>Status</th>
                   <th>Created</th>
                 </tr>
               </thead>
               <tbody>
-                {recentSubDepartments.map((sub) => (
-                  <tr key={sub._id}>
-                    <td style={{ fontWeight: 600 }}>{sub.name}</td>
-                    <td>{sub.code || '—'}</td>
-                    <td>{sub.departmentId?.name || '—'}</td>
-                    <td>{sub.headName || '—'}</td>
-                    <td>
-                      <span className={`badge ${sub.isActive ? 'badge-success' : 'badge-danger'}`}>
-                        {sub.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td>{formatDate(sub.createdAt)}</td>
-                  </tr>
-                ))}
+                {recentSubDepartments.map((sub) => {
+                  const taggedDepts =
+                    Array.isArray(sub.departmentIds) && sub.departmentIds.length > 0
+                      ? sub.departmentIds
+                      : sub.departmentId
+                        ? [sub.departmentId]
+                        : [];
+                  return (
+                    <tr key={sub._id} className={!sub.isActive ? 'row-inactive' : undefined}>
+                      <td className="name-cell">{sub.name}</td>
+                      <td>{sub.code || '—'}</td>
+                      <td>
+                        {taggedDepts.length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {taggedDepts.map((d) => (
+                              <span key={d._id || d} className="badge badge-info">
+                                {d.name || '—'}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="badge badge-secondary">Untagged</span>
+                        )}
+                      </td>
+                      <td>{sub.headName || '—'}</td>
+                      <td>
+                        <span className={`badge ${sub.isActive ? 'badge-success' : 'badge-danger'}`}>
+                          {sub.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td>{formatDate(sub.createdAt)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -376,7 +396,7 @@ export default function HrmsDashboardPage() {
             <p className="section-desc" style={{ margin: 0 }}>Sub-department-wise designations and required headcount</p>
           </div>
           {can('hrms_designations', 'read') && (
-            <Link href="/hrms/designations" className="btn btn-secondary btn-sm">
+            <Link href="/hrms/designations" className="btn-secondary btn-sm">
               Manage Designations
             </Link>
           )}
@@ -389,38 +409,71 @@ export default function HrmsDashboardPage() {
             No designations added yet.
           </p>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="table-scroll">
+            <table className="reg-table">
               <thead>
                 <tr>
                   <th>Designation</th>
-                  <th>Sub Department</th>
+                  <th>Mapped Sub Departments</th>
                   <th>HRMS Department</th>
                   <th>Manpower Required</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {recentDesignations.map((desig) => (
-                  <tr key={desig._id}>
-                    <td style={{ fontWeight: 600 }}>
-                      {desig.name}
-                      {desig.code ? ` (${desig.code})` : ''}
-                    </td>
-                    <td>{desig.subDepartmentId?.name || '—'}</td>
-                    <td>{desig.departmentId?.name || '—'}</td>
-                    <td>
-                      <span className="badge badge-info" style={{ fontWeight: 700 }}>
-                        {desig.requiredManpower ?? 0}
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`badge ${desig.isActive ? 'badge-success' : 'badge-danger'}`}>
-                        {desig.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {recentDesignations.map((desig) => {
+                  const mappedSubs =
+                    Array.isArray(desig.subDepartmentMappings) && desig.subDepartmentMappings.length > 0
+                      ? desig.subDepartmentMappings
+                          .filter((m) => m?.subDepartmentId)
+                          .map((m) => ({
+                            id: m.subDepartmentId._id || m.subDepartmentId,
+                            name: m.subDepartmentId?.name || '—',
+                            requiredManpower: m.requiredManpower ?? 0,
+                          }))
+                      : (Array.isArray(desig.subDepartmentIds) && desig.subDepartmentIds.length > 0
+                          ? desig.subDepartmentIds
+                          : desig.subDepartmentId
+                            ? [desig.subDepartmentId]
+                            : []
+                        ).map((s, idx) => ({
+                          id: s._id || s,
+                          name: s.name || '—',
+                          requiredManpower: idx === 0 ? desig.requiredManpower ?? 0 : 0,
+                        }));
+                  return (
+                    <tr key={desig._id} className={!desig.isActive ? 'row-inactive' : undefined}>
+                      <td className="name-cell">
+                        {desig.name}
+                        {desig.code ? ` (${desig.code})` : ''}
+                      </td>
+                      <td>
+                        {mappedSubs.length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {mappedSubs.map((s) => (
+                              <span key={s.id} className="badge badge-info">
+                                {s.name} · {s.requiredManpower}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="badge badge-secondary">Unmapped</span>
+                        )}
+                      </td>
+                      <td>{desig.departmentId?.name || '—'}</td>
+                      <td>
+                        <span className="badge badge-info" style={{ fontWeight: 700 }}>
+                          {desig.requiredManpower ?? 0}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`badge ${desig.isActive ? 'badge-success' : 'badge-danger'}`}>
+                          {desig.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

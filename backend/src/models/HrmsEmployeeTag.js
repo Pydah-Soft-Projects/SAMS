@@ -9,12 +9,12 @@ const hrmsEmployeeTagSchema = new mongoose.Schema(
     departmentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'HrmsDepartment',
-      required: true,
+      default: null,
     },
     subDepartmentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'HrmsSubDepartment',
-      required: true,
+      default: null,
     },
     designationId: {
       type: mongoose.Schema.Types.ObjectId,

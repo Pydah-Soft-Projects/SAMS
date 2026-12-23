@@ -63,14 +63,21 @@ export async function fetchEmployeesFromSource(source, { bypassCache = false } =
   const timeout = setTimeout(() => controller.abort(), 15000);
 
   try {
-    const response = await fetch(source.url, {
-      method: 'GET',
-      headers: {
-        [headerName]: source.apiKey,
-        Accept: 'application/json',
-      },
-      signal: controller.signal,
-    });
+    let response;
+    try {
+      response = await fetch(source.url, {
+        method: 'GET',
+        headers: {
+          [headerName]: source.apiKey,
+          Accept: 'application/json',
+        },
+        signal: controller.signal,
+      });
+    } catch (err) {
+      const causeMsg = err?.cause?.message || err?.message || 'Network error';
+      const causeCode = err?.cause?.code ? ` (${err.cause.code})` : '';
+      throw new Error(`Failed to reach HRMS API "${source.name}" (${source.url}): ${causeMsg}${causeCode}`);
+    }
 
     if (!response.ok) {
       const text = await response.text().catch(() => '');

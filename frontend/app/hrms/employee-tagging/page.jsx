@@ -56,7 +56,7 @@ function EmployeeSearchBox({ selectedEmployee, sources, onSelect, onClear }) {
           {selectedEmployee.sourceName ? ` · ${selectedEmployee.sourceName}` : ''}
           {selectedEmployee.hrmsDepartment ? ` · ${selectedEmployee.hrmsDepartment}` : ''}
         </span>
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onClear}>
+        <button type="button" className="btn-secondary btn-sm" onClick={onClear}>
           Change
         </button>
       </div>
@@ -134,6 +134,26 @@ function EmployeeSearchBox({ selectedEmployee, sources, onSelect, onClear }) {
   );
 }
 
+function subDeptHasDepartment(sub, deptId) {
+  if (!deptId) return true;
+  const list = Array.isArray(sub?.departmentIds) && sub.departmentIds.length > 0
+    ? sub.departmentIds
+    : sub?.departmentId
+      ? [sub.departmentId]
+      : [];
+  return list.some((d) => String(d?._id || d) === String(deptId));
+}
+
+function designationHasSubDepartment(desig, subDeptId) {
+  if (!subDeptId) return true;
+  const list = Array.isArray(desig?.subDepartmentIds) && desig.subDepartmentIds.length > 0
+    ? desig.subDepartmentIds
+    : desig?.subDepartmentId
+      ? [desig.subDepartmentId]
+      : [];
+  return list.some((s) => String(s?._id || s) === String(subDeptId));
+}
+
 function TagEmployeeModal({
   initialData,
   departments,
@@ -160,7 +180,10 @@ function TagEmployeeModal({
     }
     if (initialDesigId) {
       const d = designations.find((x) => x._id === initialDesigId);
-      if (d) return d.subDepartmentId?._id || d.subDepartmentId || '';
+      if (d) {
+        const firstSub = d.subDepartmentIds?.[0] || d.subDepartmentId;
+        return firstSub?._id || firstSub || '';
+      }
     }
     return defaultSubDepartmentId || '';
   })();
@@ -171,7 +194,10 @@ function TagEmployeeModal({
     }
     if (initialSubId) {
       const s = subDepartments.find((x) => x._id === initialSubId);
-      if (s) return s.departmentId?._id || s.departmentId || '';
+      if (s) {
+        const firstDept = s.departmentIds?.[0] || s.departmentId;
+        return firstDept?._id || firstDept || '';
+      }
     }
     return defaultDepartmentId || '';
   })();
@@ -187,12 +213,12 @@ function TagEmployeeModal({
 
   const filteredSubs = useMemo(() => {
     if (!departmentId) return subDepartments;
-    return subDepartments.filter((s) => (s.departmentId?._id || s.departmentId) === departmentId);
+    return subDepartments.filter((s) => subDeptHasDepartment(s, departmentId));
   }, [subDepartments, departmentId]);
 
   const filteredDesignations = useMemo(() => {
     if (subDepartmentId) {
-      return designations.filter((d) => (d.subDepartmentId?._id || d.subDepartmentId) === subDepartmentId);
+      return designations.filter((d) => designationHasSubDepartment(d, subDepartmentId));
     }
     if (departmentId) {
       return designations.filter((d) => (d.departmentId?._id || d.departmentId) === departmentId);
@@ -208,12 +234,12 @@ function TagEmployeeModal({
   function handleDeptChange(nextDeptId) {
     setDepartmentId(nextDeptId);
     const matchingSubs = nextDeptId
-      ? subDepartments.filter((s) => (s.departmentId?._id || s.departmentId) === nextDeptId)
+      ? subDepartments.filter((s) => subDeptHasDepartment(s, nextDeptId))
       : subDepartments;
     const nextSubId = matchingSubs[0]?._id || '';
     setSubDepartmentId(nextSubId);
     const matchingDesigs = nextSubId
-      ? designations.filter((d) => (d.subDepartmentId?._id || d.subDepartmentId) === nextSubId)
+      ? designations.filter((d) => designationHasSubDepartment(d, nextSubId))
       : [];
     setDesignationId(matchingDesigs[0]?._id || '');
   }
@@ -221,7 +247,7 @@ function TagEmployeeModal({
   function handleSubChange(nextSubId) {
     setSubDepartmentId(nextSubId);
     const matchingDesigs = nextSubId
-      ? designations.filter((d) => (d.subDepartmentId?._id || d.subDepartmentId) === nextSubId)
+      ? designations.filter((d) => designationHasSubDepartment(d, nextSubId))
       : filteredDesignations;
     setDesignationId(matchingDesigs[0]?._id || '');
   }
@@ -243,11 +269,13 @@ function TagEmployeeModal({
       const saved = isEdit
         ? await api.hrms.employeeTags.update(initialData._id, {
             designationId,
+            ...(subDepartmentId ? { subDepartmentId } : {}),
             notes: notes.trim(),
             isActive,
           })
         : await api.hrms.employeeTags.create({
             designationId,
+            ...(subDepartmentId ? { subDepartmentId } : {}),
             hrmsEmployeeId: selectedEmployee._id,
             sourceId: selectedEmployee.sourceId || undefined,
             notes: notes.trim(),
@@ -308,7 +336,7 @@ function TagEmployeeModal({
 
             <div className="form-group">
               <label htmlFor="hrms-tag-emp-search">
-                HRMS Employee {!isEdit && <span style={{ color: 'var(--danger)' }}>*</span>}
+                HRMS Employee {!isEdit && <span style={{ color: 'var(--color-danger)' }}>*</span>}
               </label>
               {isEdit ? (
                 <div className="checkbox-option" style={{ justifyContent: 'space-between' }}>
@@ -364,7 +392,7 @@ function TagEmployeeModal({
 
             <div className="form-group">
               <label htmlFor="hrms-tag-desig">
-                Designation <span style={{ color: 'var(--danger)' }}>*</span>
+                Designation <span style={{ color: 'var(--color-danger)' }}>*</span>
               </label>
               {filteredDesignations.length === 0 ? (
                 <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
@@ -423,12 +451,12 @@ function TagEmployeeModal({
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '1.25rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
                 Cancel
               </button>
               <button
                 type="submit"
-                className="btn btn-primary"
+                className="btn-primary"
                 disabled={saving || filteredDesignations.length === 0}
               >
                 {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Tag Employee'}
@@ -522,12 +550,12 @@ function HrmsEmployeeTaggingContent() {
 
   const filterSubOptions = useMemo(() => {
     if (!departmentFilter) return subDepartments;
-    return subDepartments.filter((s) => (s.departmentId?._id || s.departmentId) === departmentFilter);
+    return subDepartments.filter((s) => subDeptHasDepartment(s, departmentFilter));
   }, [subDepartments, departmentFilter]);
 
   const filterDesigOptions = useMemo(() => {
     if (subDepartmentFilter) {
-      return designations.filter((d) => (d.subDepartmentId?._id || d.subDepartmentId) === subDepartmentFilter);
+      return designations.filter((d) => designationHasSubDepartment(d, subDepartmentFilter));
     }
     if (departmentFilter) {
       return designations.filter((d) => (d.departmentId?._id || d.departmentId) === departmentFilter);
@@ -571,13 +599,13 @@ function HrmsEmployeeTaggingContent() {
       description="Tag active HRMS employees to sub-department designations and track manpower fulfillment"
       toolbar={
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <Link href="/hrms/designations" className="btn btn-secondary btn-sm">
+          <Link href="/hrms/designations" className="btn-secondary btn-sm">
             Designations
           </Link>
           <WriteAccess module="hrms_employee_tagging">
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn-primary btn-sm"
               onClick={() => setModalState({ open: true, data: null })}
             >
               + Tag Employee
@@ -678,7 +706,7 @@ function HrmsEmployeeTaggingContent() {
           {selectedDesigSummary && (
             <div>
               <span style={{ color: 'var(--text-muted)' }}>{selectedDesigSummary.name} Manpower: </span>
-              <strong style={{ color: 'var(--primary)' }}>
+              <strong style={{ color: 'var(--color-primary)' }}>
                 {selectedDesigSummary.taggedCount ?? 0} / {selectedDesigSummary.requiredManpower ?? 0}
               </strong>
             </div>
@@ -690,12 +718,12 @@ function HrmsEmployeeTaggingContent() {
         {loading ? (
           <p style={{ color: 'var(--text-muted)' }}>Loading tagged employees...</p>
         ) : tags.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)' }}>
+          <div className="empty-state" style={{ padding: '2rem 1rem' }}>
             <p style={{ marginBottom: '0.75rem' }}>No employees tagged for the selected filter.</p>
             <WriteAccess module="hrms_employee_tagging">
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn-primary btn-sm"
                 onClick={() => setModalState({ open: true, data: null })}
               >
                 + Tag First Employee
@@ -703,8 +731,8 @@ function HrmsEmployeeTaggingContent() {
             </WriteAccess>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="table-scroll">
+            <table className="reg-table">
               <thead>
                 <tr>
                   <th>Employee</th>
@@ -719,21 +747,21 @@ function HrmsEmployeeTaggingContent() {
               </thead>
               <tbody>
                 {tags.map((tag) => (
-                  <tr key={tag._id}>
+                  <tr key={tag._id} className={!tag.isActive ? 'row-inactive' : undefined}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>
+                      <div className="name-cell">
                         {tag.displayName}
                         {tag.sourceName && (
-                          <span className="badge badge-neutral" style={{ marginLeft: 6, fontSize: '0.7rem' }}>
+                          <span className="badge badge-secondary" style={{ marginLeft: 6, fontSize: '0.7rem' }}>
                             {tag.sourceName}
                           </span>
                         )}
                       </div>
                       {tag.email && (
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{tag.email}</div>
+                        <div className="sub-text">{tag.email}</div>
                       )}
                       {tag.notes && (
-                        <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                        <div className="sub-text">
                           Note: {tag.notes}
                         </div>
                       )}
@@ -746,7 +774,7 @@ function HrmsEmployeeTaggingContent() {
                       </span>
                     </td>
                     <td>
-                      <span className="badge badge-neutral">
+                      <span className="badge badge-secondary">
                         {tag.subDepartmentId?.name || '—'}
                       </span>
                     </td>
@@ -757,31 +785,29 @@ function HrmsEmployeeTaggingContent() {
                       </span>
                     </td>
                     <td>{formatDate(tag.createdAt)}</td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="actions-cell" style={{ textAlign: 'right' }}>
                       <WriteAccess module="hrms_employee_tagging">
-                        <div style={{ display: 'inline-flex', gap: '6px' }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setModalState({ open: true, data: tag })}
-                          >
-                            Reassign
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleToggleActive(tag)}
-                          >
-                            {tag.isActive ? 'Deactivate' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => handleDelete(tag)}
-                          >
-                            Untag
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => setModalState({ open: true, data: tag })}
+                        >
+                          Reassign
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => handleToggleActive(tag)}
+                        >
+                          {tag.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-danger btn-sm"
+                          onClick={() => handleDelete(tag)}
+                        >
+                          Untag
+                        </button>
                       </WriteAccess>
                     </td>
                   </tr>

@@ -9,6 +9,155 @@ import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { useAuth } from '@/components/AuthProvider';
 
+function getDesignationSubMappings(desig) {
+  if (!desig) return [];
+  if (Array.isArray(desig.subDepartmentMappings) && desig.subDepartmentMappings.length > 0) {
+    return desig.subDepartmentMappings
+      .filter((m) => m?.subDepartmentId)
+      .map((m) => ({
+        id: String(m.subDepartmentId._id || m.subDepartmentId),
+        subDept: typeof m.subDepartmentId === 'object' ? m.subDepartmentId : null,
+        requiredManpower: Number(m.requiredManpower) || 0,
+      }));
+  }
+  const list = Array.isArray(desig.subDepartmentIds) && desig.subDepartmentIds.length > 0
+    ? desig.subDepartmentIds
+    : desig.subDepartmentId
+      ? [desig.subDepartmentId]
+      : [];
+  return list.filter(Boolean).map((item, idx) => ({
+    id: String(item._id || item),
+    subDept: typeof item === 'object' ? item : null,
+    requiredManpower: idx === 0 ? Number(desig.requiredManpower) || 0 : 0,
+  }));
+}
+
+function subDeptHasDepartment(sub, deptId) {
+  if (!deptId) return true;
+  const list = Array.isArray(sub?.departmentIds) && sub.departmentIds.length > 0
+    ? sub.departmentIds
+    : sub?.departmentId
+      ? [sub.departmentId]
+      : [];
+  return list.some((d) => String(d?._id || d) === String(deptId));
+}
+
+function SubDeptManpowerPicker({
+  subDepartments,
+  departments,
+  departmentFilter,
+  onDepartmentFilterChange,
+  selectedMap,
+  onToggle,
+  onChangeManpower,
+  maxHeight = 200,
+}) {
+  const visibleSubDepartments = useMemo(() => {
+    if (!departmentFilter) return subDepartments;
+    return subDepartments.filter((s) => subDeptHasDepartment(s, departmentFilter));
+  }, [subDepartments, departmentFilter]);
+
+  const totalManpower = useMemo(
+    () =>
+      Object.values(selectedMap).reduce((sum, val) => {
+        const n = Number(val);
+        return sum + (Number.isFinite(n) && n >= 0 ? n : 0);
+      }, 0),
+    [selectedMap]
+  );
+
+  return (
+    <div className="form-group">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
+        <label style={{ margin: 0 }}>Map to Sub Departments &amp; Manpower</label>
+        {departments.length > 0 && (
+          <select
+            aria-label="Filter sub-departments by HRMS department"
+            value={departmentFilter}
+            onChange={(e) => onDepartmentFilterChange(e.target.value)}
+            style={{ width: 'auto', minWidth: 180, padding: '0.3rem 0.6rem', fontSize: '0.8rem' }}
+          >
+            <option value="">All HRMS Departments</option>
+            {departments.map((dept) => (
+              <option key={dept._id} value={dept._id}>
+                {dept.name}{dept.code ? ` (${dept.code})` : ''}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+      <p className="field-hint" style={{ marginTop: 0, marginBottom: '0.5rem' }}>
+        Select one or more sub-departments and enter the manpower required for each (optional).
+      </p>
+      {visibleSubDepartments.length === 0 ? (
+        <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: 4 }}>
+          No sub-departments found for this filter. You can save now and map later.
+        </p>
+      ) : (
+        <div className="checkbox-group" style={{ maxHeight, overflowY: 'auto' }}>
+          {visibleSubDepartments.map((sub) => {
+            const isChecked = Object.prototype.hasOwnProperty.call(selectedMap, sub._id);
+            return (
+              <div
+                key={sub._id}
+                className="checkbox-option"
+                style={{ justifyContent: 'space-between', gap: '0.75rem' }}
+              >
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, margin: 0, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => onToggle(sub._id)}
+                  />
+                  <span>
+                    {sub.name}
+                    {sub.code ? ` (${sub.code})` : ''}
+                    {!sub.isActive ? ' [Inactive]' : ''}
+                  </span>
+                </label>
+                {isChecked && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      Manpower:
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={1}
+                      aria-label={`Manpower required for ${sub.name}`}
+                      value={selectedMap[sub._id]}
+                      onChange={(e) => onChangeManpower(sub._id, e.target.value)}
+                      style={{ width: 76, padding: '0.28rem 0.45rem', fontSize: '0.82rem', textAlign: 'right' }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {Object.keys(selectedMap).length > 0 && (
+        <p className="field-hint" style={{ marginTop: 6 }}>
+          Selected: <strong>{Object.keys(selectedMap).length}</strong> sub-department(s) · Total Manpower:{' '}
+          <strong style={{ color: 'var(--color-primary)' }}>{totalManpower}</strong>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function buildPayloadMappings(selectedMap) {
+  const entries = [];
+  for (const [subDepartmentId, rawVal] of Object.entries(selectedMap)) {
+    const parsed = Number(rawVal);
+    if (!Number.isFinite(parsed) || parsed < 0 || !Number.isInteger(parsed)) {
+      return { error: 'Manpower required must be a non-negative whole number for every selected sub-department' };
+    }
+    entries.push({ subDepartmentId, requiredManpower: parsed });
+  }
+  return { entries };
+}
+
 function DesignationFormModal({
   initialData,
   departments,
@@ -20,61 +169,53 @@ function DesignationFormModal({
 }) {
   const isEdit = Boolean(initialData?._id);
 
-  const resolvedInitialSubId =
-    initialData?.subDepartmentId?._id ||
-    initialData?.subDepartmentId ||
-    defaultSubDepartmentId ||
-    '';
-
-  const resolvedInitialDeptId = (() => {
-    if (initialData?.departmentId?._id || initialData?.departmentId) {
-      return initialData.departmentId._id || initialData.departmentId;
+  const initialSelectedMap = (() => {
+    const map = {};
+    if (isEdit) {
+      for (const m of getDesignationSubMappings(initialData)) {
+        map[m.id] = String(m.requiredManpower);
+      }
+    } else if (defaultSubDepartmentId && defaultSubDepartmentId !== '__unmapped__') {
+      map[defaultSubDepartmentId] = '1';
     }
-    if (resolvedInitialSubId) {
-      const matchedSub = subDepartments.find((s) => s._id === resolvedInitialSubId);
-      if (matchedSub) return matchedSub.departmentId?._id || matchedSub.departmentId || '';
-    }
-    return defaultDepartmentId || departments[0]?._id || '';
+    return map;
   })();
 
-  const [departmentId, setDepartmentId] = useState(resolvedInitialDeptId);
-  const [subDepartmentId, setSubDepartmentId] = useState(resolvedInitialSubId);
+  const [departmentFilter, setDepartmentFilter] = useState(defaultDepartmentId || '');
+  const [selectedMap, setSelectedMap] = useState(initialSelectedMap);
   const [name, setName] = useState(initialData?.name || '');
   const [code, setCode] = useState(initialData?.code || '');
-  const [requiredManpower, setRequiredManpower] = useState(
-    initialData?.requiredManpower !== undefined ? String(initialData.requiredManpower) : '1'
-  );
   const [description, setDescription] = useState(initialData?.description || '');
   const [isActive, setIsActive] = useState(initialData?.isActive !== undefined ? initialData.isActive : true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const filteredSubDepartments = useMemo(() => {
-    if (!departmentId) return subDepartments;
-    return subDepartments.filter((s) => (s.departmentId?._id || s.departmentId) === departmentId);
-  }, [subDepartments, departmentId]);
+  function handleToggleSub(id) {
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (Object.prototype.hasOwnProperty.call(next, id)) {
+        delete next[id];
+      } else {
+        next[id] = '1';
+      }
+      return next;
+    });
+  }
 
-  function handleDepartmentChange(nextDeptId) {
-    setDepartmentId(nextDeptId);
-    const firstMatching = subDepartments.find(
-      (s) => (s.departmentId?._id || s.departmentId) === nextDeptId
-    );
-    setSubDepartmentId(firstMatching?._id || '');
+  function handleChangeManpower(id, value) {
+    setSelectedMap((prev) => ({ ...prev, [id]: value }));
   }
 
   async function handleSubmit(e) {
     e.preventDefault();
-    if (!subDepartmentId) {
-      setError('Please select a sub-department');
-      return;
-    }
     if (!name.trim()) {
       setError('Designation name is required');
       return;
     }
-    const parsedCount = Number(requiredManpower);
-    if (!Number.isFinite(parsedCount) || parsedCount < 0 || !Number.isInteger(parsedCount)) {
-      setError('Manpower required count must be a non-negative whole number');
+
+    const { entries, error: mappingErr } = buildPayloadMappings(selectedMap);
+    if (mappingErr) {
+      setError(mappingErr);
       return;
     }
 
@@ -82,10 +223,10 @@ function DesignationFormModal({
     setError('');
     try {
       const payload = {
-        subDepartmentId,
+        ...(departmentFilter ? { departmentId: departmentFilter } : {}),
+        subDepartmentMappings: entries,
         name: name.trim(),
         code: code.trim().toUpperCase(),
-        requiredManpower: parsedCount,
         description: description.trim(),
         isActive,
       };
@@ -110,7 +251,7 @@ function DesignationFormModal({
     >
       <div
         className="reg-details-modal"
-        style={{ maxWidth: 560, width: '95vw' }}
+        style={{ maxWidth: 600, width: '95vw' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="reg-details-modal__header no-print">
@@ -120,7 +261,7 @@ function DesignationFormModal({
                 {isEdit ? 'Edit Designation' : 'Create Designation'}
               </h3>
               <p className="reg-details-modal__sub">
-                Assign a designation and required manpower count to a sub-department
+                Create an individual designation and set manpower per mapped sub-department
               </p>
             </div>
           </div>
@@ -145,65 +286,22 @@ function DesignationFormModal({
               </div>
             )}
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
               <div className="form-group">
-                <label htmlFor="hrms-desig-dept">HRMS Department</label>
-                <select
-                  id="hrms-desig-dept"
-                  value={departmentId}
-                  onChange={(e) => handleDepartmentChange(e.target.value)}
-                >
-                  <option value="">All HRMS Departments</option>
-                  {departments.map((dept) => (
-                    <option key={dept._id} value={dept._id}>
-                      {dept.name}{dept.code ? ` (${dept.code})` : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label htmlFor="hrms-desig-subdept">
-                  Sub Department <span style={{ color: 'var(--danger)' }}>*</span>
+                <label htmlFor="hrms-desig-name">
+                  Designation Name <span style={{ color: 'var(--color-danger)' }}>*</span>
                 </label>
-                {filteredSubDepartments.length === 0 ? (
-                  <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: 6 }}>
-                    No sub-departments found.{' '}
-                    <Link href="/hrms/sub-departments?create=1">Create one first</Link>.
-                  </p>
-                ) : (
-                  <select
-                    id="hrms-desig-subdept"
-                    value={subDepartmentId}
-                    onChange={(e) => setSubDepartmentId(e.target.value)}
-                  >
-                    <option value="">Select Sub Department</option>
-                    {filteredSubDepartments.map((sub) => (
-                      <option key={sub._id} value={sub._id}>
-                        {sub.name}{sub.code ? ` (${sub.code})` : ''}{!sub.isActive ? ' [Inactive]' : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
+                <input
+                  id="hrms-desig-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Site Supervisor, HR Executive"
+                  autoFocus
+                />
               </div>
-            </div>
 
-            <div className="form-group">
-              <label htmlFor="hrms-desig-name">
-                Designation Name <span style={{ color: 'var(--danger)' }}>*</span>
-              </label>
-              <input
-                id="hrms-desig-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Site Supervisor, HR Executive, Senior Engineer"
-                autoFocus
-              />
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
               <div className="form-group">
-                <label htmlFor="hrms-desig-code">Designation Code</label>
+                <label htmlFor="hrms-desig-code">Code</label>
                 <input
                   id="hrms-desig-code"
                   value={code}
@@ -211,28 +309,24 @@ function DesignationFormModal({
                   placeholder="e.g. SUP, HRE"
                 />
               </div>
-
-              <div className="form-group">
-                <label htmlFor="hrms-desig-manpower">
-                  Manpower Required Count <span style={{ color: 'var(--danger)' }}>*</span>
-                </label>
-                <input
-                  id="hrms-desig-manpower"
-                  type="number"
-                  min={0}
-                  step={1}
-                  value={requiredManpower}
-                  onChange={(e) => setRequiredManpower(e.target.value)}
-                  placeholder="e.g. 5"
-                />
-              </div>
             </div>
+
+            <SubDeptManpowerPicker
+              subDepartments={subDepartments}
+              departments={departments}
+              departmentFilter={departmentFilter}
+              onDepartmentFilterChange={setDepartmentFilter}
+              selectedMap={selectedMap}
+              onToggle={handleToggleSub}
+              onChangeManpower={handleChangeManpower}
+              maxHeight={185}
+            />
 
             <div className="form-group">
               <label htmlFor="hrms-desig-desc">Description</label>
               <textarea
                 id="hrms-desig-desc"
-                rows={3}
+                rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Optional role responsibilities or notes"
@@ -253,15 +347,132 @@ function DesignationFormModal({
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '1.25rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={saving || filteredSubDepartments.length === 0}
-              >
+              <button type="submit" className="btn-primary" disabled={saving}>
                 {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Designation'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MapSubDepartmentsModal({ designation, departments, subDepartments, onClose, onSaved }) {
+  const initialSelectedMap = (() => {
+    const map = {};
+    for (const m of getDesignationSubMappings(designation)) {
+      map[m.id] = String(m.requiredManpower);
+    }
+    return map;
+  })();
+
+  const [selectedMap, setSelectedMap] = useState(initialSelectedMap);
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  function handleToggleSub(id) {
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (Object.prototype.hasOwnProperty.call(next, id)) {
+        delete next[id];
+      } else {
+        next[id] = '1';
+      }
+      return next;
+    });
+  }
+
+  function handleChangeManpower(id, value) {
+    setSelectedMap((prev) => ({ ...prev, [id]: value }));
+  }
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const { entries, error: mappingErr } = buildPayloadMappings(selectedMap);
+    if (mappingErr) {
+      setError(mappingErr);
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      const saved = await api.hrms.designations.update(designation._id, {
+        subDepartmentMappings: entries,
+      });
+      onSaved(saved);
+    } catch (err) {
+      setError(err.message || 'Failed to update sub-department mapping');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div
+      className="pass-modal-overlay reg-details-overlay"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Map Designation to Sub Departments"
+    >
+      <div
+        className="reg-details-modal"
+        style={{ maxWidth: 540, width: '95vw' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="reg-details-modal__header no-print">
+          <div className="reg-details-modal__title-wrap">
+            <div>
+              <h3 className="reg-details-modal__title">Map to Sub Departments</h3>
+              <p className="reg-details-modal__sub">
+                Select sub-departments and manpower needed for <strong>{designation.name}</strong>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="reg-details-modal__close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="reg-details-modal__body">
+          <form onSubmit={handleSubmit}>
+            {error && (
+              <div className="alert alert-error" style={{ marginBottom: '1rem' }}>
+                {error}
+              </div>
+            )}
+
+            <SubDeptManpowerPicker
+              subDepartments={subDepartments}
+              departments={departments}
+              departmentFilter={departmentFilter}
+              onDepartmentFilterChange={setDepartmentFilter}
+              selectedMap={selectedMap}
+              onToggle={handleToggleSub}
+              onChangeManpower={handleChangeManpower}
+              maxHeight={260}
+            />
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '1.25rem' }}>
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
+                Cancel
+              </button>
+              <button type="submit" className="btn-primary" disabled={saving || subDepartments.length === 0}>
+                {saving ? 'Saving...' : 'Save Mapping'}
               </button>
             </div>
           </form>
@@ -292,6 +503,7 @@ function HrmsDesignationsContent() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [modalState, setModalState] = useState({ open: false, data: null });
+  const [mapModalDesig, setMapModalDesig] = useState(null);
 
   useEffect(() => {
     setDepartmentFilter(urlDeptId);
@@ -304,7 +516,11 @@ function HrmsDesignationsContent() {
     try {
       const desigParams = {};
       if (departmentFilter) desigParams.departmentId = departmentFilter;
-      if (subDepartmentFilter) desigParams.subDepartmentId = subDepartmentFilter;
+      if (subDepartmentFilter === '__unmapped__') {
+        desigParams.unmapped = 'true';
+      } else if (subDepartmentFilter) {
+        desigParams.subDepartmentId = subDepartmentFilter;
+      }
       if (statusFilter === 'active') desigParams.isActive = 'true';
       if (statusFilter === 'inactive') desigParams.isActive = 'false';
       if (search.trim()) desigParams.search = search.trim();
@@ -341,7 +557,7 @@ function HrmsDesignationsContent() {
 
   const filterSubOptions = useMemo(() => {
     if (!departmentFilter) return subDepartments;
-    return subDepartments.filter((s) => (s.departmentId?._id || s.departmentId) === departmentFilter);
+    return subDepartments.filter((s) => subDeptHasDepartment(s, departmentFilter));
   }, [subDepartments, departmentFilter]);
 
   const totalRequiredManpower = useMemo(
@@ -377,16 +593,16 @@ function HrmsDesignationsContent() {
   return (
     <PageShell
       title="HRMS Designations & Manpower"
-      description="Define sub-department-wise designations and required manpower headcount"
+      description="Create individual designations and map them to one or more sub-departments"
       toolbar={
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <Link href="/hrms/sub-departments" className="btn btn-secondary btn-sm">
+          <Link href="/hrms/sub-departments" className="btn-secondary btn-sm">
             Sub Departments
           </Link>
           <WriteAccess module="hrms_designations">
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn-primary btn-sm"
               onClick={() => setModalState({ open: true, data: null })}
             >
               + Add Designation
@@ -436,6 +652,7 @@ function HrmsDesignationsContent() {
             style={{ width: 'auto', minWidth: '190px' }}
           >
             <option value="">All Sub Departments</option>
+            <option value="__unmapped__">Unmapped Only</option>
             {filterSubOptions.map((sub) => (
               <option key={sub._id} value={sub._id}>
                 {sub.name}{sub.code ? ` (${sub.code})` : ''}
@@ -470,7 +687,7 @@ function HrmsDesignationsContent() {
           </div>
           <div>
             <span style={{ color: 'var(--text-muted)' }}>Total Manpower Required: </span>
-            <strong style={{ color: 'var(--primary)' }}>{totalRequiredManpower}</strong>
+            <strong style={{ color: 'var(--color-primary)' }}>{totalRequiredManpower}</strong>
           </div>
         </div>
       </div>
@@ -479,12 +696,12 @@ function HrmsDesignationsContent() {
         {loading ? (
           <p style={{ color: 'var(--text-muted)' }}>Loading designations...</p>
         ) : designations.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)' }}>
+          <div className="empty-state" style={{ padding: '2rem 1rem' }}>
             <p style={{ marginBottom: '0.75rem' }}>No designations found for the selected filter.</p>
             <WriteAccess module="hrms_designations">
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn-primary btn-sm"
                 onClick={() => setModalState({ open: true, data: null })}
               >
                 + Add First Designation
@@ -492,13 +709,13 @@ function HrmsDesignationsContent() {
             </WriteAccess>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="table-scroll">
+            <table className="reg-table">
               <thead>
                 <tr>
                   <th>Designation</th>
                   <th>Code</th>
-                  <th>Sub Department</th>
+                  <th>Mapped Sub Departments</th>
                   <th>HRMS Department</th>
                   <th>Tagged / Required</th>
                   <th>Status</th>
@@ -507,71 +724,84 @@ function HrmsDesignationsContent() {
                 </tr>
               </thead>
               <tbody>
-                {designations.map((desig) => (
-                  <tr key={desig._id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{desig.name}</div>
-                      {desig.description && (
-                        <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                          {desig.description}
-                        </div>
-                      )}
-                    </td>
-                    <td>{desig.code || '—'}</td>
-                    <td>
-                      <span className="badge badge-neutral">
-                        {desig.subDepartmentId?.name || '—'}
-                        {desig.subDepartmentId?.code ? ` (${desig.subDepartmentId.code})` : ''}
-                      </span>
-                    </td>
-                    <td>
-                      {desig.departmentId?.name || '—'}
-                      {desig.departmentId?.code ? ` (${desig.departmentId.code})` : ''}
-                    </td>
-                    <td>
-                      <Link
-                        href={`/hrms/employee-tagging?designationId=${desig._id}`}
-                        className="badge badge-info"
-                        style={{ fontWeight: 700, fontSize: '0.85rem', textDecoration: 'none' }}
-                      >
-                        {desig.taggedCount ?? 0} / {desig.requiredManpower ?? 0}
-                      </Link>
-                    </td>
-                    <td>
-                      <span className={`badge ${desig.isActive ? 'badge-success' : 'badge-danger'}`}>
-                        {desig.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td>{formatDate(desig.createdAt)}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <WriteAccess module="hrms_designations">
-                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                {designations.map((desig) => {
+                  const mappedSubs = getDesignationSubMappings(desig);
+                  return (
+                    <tr key={desig._id} className={!desig.isActive ? 'row-inactive' : undefined}>
+                      <td>
+                        <div className="name-cell">{desig.name}</div>
+                        {desig.description && (
+                          <div className="sub-text">{desig.description}</div>
+                        )}
+                      </td>
+                      <td>{desig.code || '—'}</td>
+                      <td>
+                        {mappedSubs.length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {mappedSubs.map((m) => (
+                              <span key={m.id} className="badge badge-info">
+                                {m.subDept?.name || '—'} · {m.requiredManpower}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="badge badge-secondary">Unmapped</span>
+                        )}
+                      </td>
+                      <td>
+                        {desig.departmentId?.name || '—'}
+                        {desig.departmentId?.code ? ` (${desig.departmentId.code})` : ''}
+                      </td>
+                      <td>
+                        <Link
+                          href={`/hrms/employee-tagging?designationId=${desig._id}`}
+                          className="badge badge-info"
+                          style={{ fontWeight: 700, fontSize: '0.85rem', textDecoration: 'none' }}
+                        >
+                          {desig.taggedCount ?? 0} / {desig.requiredManpower ?? 0}
+                        </Link>
+                      </td>
+                      <td>
+                        <span className={`badge ${desig.isActive ? 'badge-success' : 'badge-danger'}`}>
+                          {desig.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td>{formatDate(desig.createdAt)}</td>
+                      <td className="actions-cell" style={{ textAlign: 'right' }}>
+                        <WriteAccess module="hrms_designations">
                           <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className="btn-secondary btn-sm"
+                            onClick={() => setMapModalDesig(desig)}
+                          >
+                            Map Sub Depts
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-secondary btn-sm"
                             onClick={() => setModalState({ open: true, data: desig })}
                           >
                             Edit
                           </button>
                           <button
                             type="button"
-                            className="btn btn-secondary btn-sm"
+                            className="btn-secondary btn-sm"
                             onClick={() => handleToggleActive(desig)}
                           >
                             {desig.isActive ? 'Deactivate' : 'Activate'}
                           </button>
                           <button
                             type="button"
-                            className="btn btn-danger btn-sm"
+                            className="btn-danger btn-sm"
                             onClick={() => handleDelete(desig)}
                           >
                             Delete
                           </button>
-                        </div>
-                      </WriteAccess>
-                    </td>
-                  </tr>
-                ))}
+                        </WriteAccess>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -589,6 +819,23 @@ function HrmsDesignationsContent() {
           onSaved={(saved, isEdit) => {
             setModalState({ open: false, data: null });
             setSuccess(`Designation "${saved.name}" ${isEdit ? 'updated' : 'created'}.`);
+            loadData();
+          }}
+        />
+      )}
+
+      {mapModalDesig && (
+        <MapSubDepartmentsModal
+          designation={mapModalDesig}
+          departments={departments}
+          subDepartments={subDepartments}
+          onClose={() => setMapModalDesig(null)}
+          onSaved={(saved) => {
+            setMapModalDesig(null);
+            const count = getDesignationSubMappings(saved).length;
+            setSuccess(
+              `Updated sub-department mapping for "${saved.name}" (${count} sub-department${count === 1 ? '' : 's'} mapped, total manpower: ${saved.requiredManpower ?? 0}).`
+            );
             loadData();
           }}
         />

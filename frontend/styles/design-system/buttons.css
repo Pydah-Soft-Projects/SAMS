@@ -2,7 +2,12 @@
    SAMS Design System — Buttons
 ════════════════════════════════════════════════════════════════ */
 
-button {
+button,
+a.btn-primary,
+a.btn-secondary,
+a.btn-success,
+a.btn-danger,
+a.btn-ghost {
   font-family: var(--font-family);
   cursor: pointer;
   border: none;

@@ -102,7 +102,7 @@ function SourceFormModal({ initialData, onClose, onSaved }) {
 
             <div className="form-group">
               <label htmlFor="hrms-src-name">
-                Unit / Source Name <span style={{ color: 'var(--danger)' }}>*</span>
+                Unit / Source Name <span style={{ color: 'var(--color-danger)' }}>*</span>
               </label>
               <input
                 id="hrms-src-name"
@@ -115,7 +115,7 @@ function SourceFormModal({ initialData, onClose, onSaved }) {
 
             <div className="form-group">
               <label htmlFor="hrms-src-url">
-                API URL <span style={{ color: 'var(--danger)' }}>*</span>
+                API URL <span style={{ color: 'var(--color-danger)' }}>*</span>
               </label>
               <input
                 id="hrms-src-url"
@@ -139,7 +139,7 @@ function SourceFormModal({ initialData, onClose, onSaved }) {
 
               <div className="form-group">
                 <label htmlFor="hrms-src-key">
-                  API Key {!isEdit && <span style={{ color: 'var(--danger)' }}>*</span>}
+                  API Key {!isEdit && <span style={{ color: 'var(--color-danger)' }}>*</span>}
                 </label>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <input
@@ -152,7 +152,7 @@ function SourceFormModal({ initialData, onClose, onSaved }) {
                   />
                   <button
                     type="button"
-                    className="btn btn-secondary btn-sm"
+                    className="btn-secondary btn-sm"
                     onClick={() => setShowKey((s) => !s)}
                   >
                     {showKey ? 'Hide' : 'Show'}
@@ -175,10 +175,10 @@ function SourceFormModal({ initialData, onClose, onSaved }) {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '1.25rem' }}>
-              <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>
+              <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
                 Cancel
               </button>
-              <button type="submit" className="btn btn-primary" disabled={saving}>
+              <button type="submit" className="btn-primary" disabled={saving}>
                 {saving ? 'Saving...' : isEdit ? 'Save Changes' : 'Add API Source'}
               </button>
             </div>
@@ -264,7 +264,7 @@ export default function HrmsSettingsPage() {
         <WriteAccess module="hrms_settings">
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn-primary btn-sm"
             onClick={() => setModalState({ open: true, data: null })}
           >
             + Add API Source
@@ -287,12 +287,12 @@ export default function HrmsSettingsPage() {
         {loading ? (
           <p style={{ color: 'var(--text-muted)' }}>Loading HRMS API sources...</p>
         ) : sources.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)' }}>
+          <div className="empty-state" style={{ padding: '2rem 1rem' }}>
             <p style={{ marginBottom: '0.75rem' }}>No HRMS API sources configured yet.</p>
             <WriteAccess module="hrms_settings">
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn-primary btn-sm"
                 onClick={() => setModalState({ open: true, data: null })}
               >
                 + Add First API Source
@@ -300,8 +300,8 @@ export default function HrmsSettingsPage() {
             </WriteAccess>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="table-scroll">
+            <table className="reg-table">
               <thead>
                 <tr>
                   <th>Unit / Source</th>
@@ -314,14 +314,14 @@ export default function HrmsSettingsPage() {
               </thead>
               <tbody>
                 {sources.map((src) => (
-                  <tr key={src._id}>
-                    <td style={{ fontWeight: 600 }}>{src.name}</td>
+                  <tr key={src._id} className={!src.isActive ? 'row-inactive' : undefined}>
+                    <td className="name-cell">{src.name}</td>
                     <td>
                       <code style={{ fontSize: '0.78rem', wordBreak: 'break-all' }}>{src.url}</code>
                     </td>
                     <td>
                       <div style={{ fontSize: '0.8rem' }}>
-                        <span className="badge badge-neutral" style={{ marginRight: 6 }}>
+                        <span className="badge badge-secondary" style={{ marginRight: 6 }}>
                           {src.headerName || 'x-api-key'}
                         </span>
                         <code>{src.apiKeyMasked}</code>
@@ -333,7 +333,7 @@ export default function HrmsSettingsPage() {
                           <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>
                             {src.lastEmployeeCount} employees
                           </div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                          <div className="sub-text">
                             {formatDate(src.lastSyncedAt)}
                           </div>
                         </div>
@@ -346,39 +346,37 @@ export default function HrmsSettingsPage() {
                         {src.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="actions-cell" style={{ textAlign: 'right' }}>
                       <WriteAccess module="hrms_settings">
-                        <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleTest(src)}
-                            disabled={testingId === src._id}
-                          >
-                            {testingId === src._id ? 'Testing...' : 'Test'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => setModalState({ open: true, data: src })}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() => handleToggleActive(src)}
-                          >
-                            {src.isActive ? 'Deactivate' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => handleDelete(src)}
-                          >
-                            Delete
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => handleTest(src)}
+                          disabled={testingId === src._id}
+                        >
+                          {testingId === src._id ? 'Testing...' : 'Test'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => setModalState({ open: true, data: src })}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => handleToggleActive(src)}
+                        >
+                          {src.isActive ? 'Deactivate' : 'Activate'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-danger btn-sm"
+                          onClick={() => handleDelete(src)}
+                        >
+                          Delete
+                        </button>
                       </WriteAccess>
                     </td>
                   </tr>

@@ -721,6 +721,7 @@ export const api = {
     departments: {
       list: (params = {}) => request(`/hrms/departments${toQuery(params)}`),
       get: (id) => request(`/hrms/departments/${id}`),
+      qr: (id) => request(`/hrms/departments/${id}/qr`),
       create: (data) => request('/hrms/departments', { method: 'POST', body: JSON.stringify(data) }),
       update: (id, data) => request(`/hrms/departments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
       delete: (id) => request(`/hrms/departments/${id}`, { method: 'DELETE' }),

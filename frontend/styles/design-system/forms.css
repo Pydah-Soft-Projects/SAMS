@@ -167,6 +167,30 @@ input[type='radio']:focus {
   font-weight: 500;
 }
 
+.alert {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-lg);
+  font-size: var(--text-13);
+  font-weight: 500;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.alert-error {
+  background: var(--color-danger-light);
+  color: var(--color-danger-hover);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.alert-success {
+  background: var(--color-success-light);
+  color: var(--color-success-hover);
+  border-color: rgba(16, 185, 129, 0.25);
+}
+
 /* ── Validation states ── */
 .input-error {
   border-color: var(--color-danger) !important;
