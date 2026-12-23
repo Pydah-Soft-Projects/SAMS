@@ -45,11 +45,13 @@ import vehicleCategoriesRouter from './routes/vehicleCategories.js';
 import vehiclesRouter from './routes/vehicles.js';
 import { seedVehicleTypes } from './services/vehicleTypeSeeder.js';
 import { seedDriverRole } from './services/driverRoleSeeder.js';
+import { seedDefaultHrmsApiSource } from './services/hrmsPublicApiService.js';
 import vehicleRegistrationFormsRouter from './routes/vehicleRegistrationForms.js';
 import vehicleRegistrationsRouter from './routes/vehicleRegistrations.js';
 import equipmentMovementsRouter from './routes/equipmentMovements.js';
 import idleMonitoringRouter from './routes/idleMonitoring.js';
 import payrollRouter from './routes/payroll.js';
+import hrmsRouter from './routes/hrms.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -213,6 +215,7 @@ app.use('/api/vehicles', vehiclesRouter);
 app.use('/api/equipment/movements', equipmentMovementsRouter);
 app.use('/api/equipment/idle-monitoring', idleMonitoringRouter);
 app.use('/api/payroll', payrollRouter);
+app.use('/api/hrms', hrmsRouter);
 
 app.use(notFound);
 app.use(errorHandler);
@@ -308,6 +311,12 @@ async function runBackgroundBootstrap() {
     await seedDriverRole();
   } catch (err) {
     console.warn('Driver role seeding failed:', err.message);
+  }
+
+  try {
+    await seedDefaultHrmsApiSource();
+  } catch (err) {
+    console.warn('HRMS API source seeding failed:', err.message);
   }
 
   const aiReady = await waitForAiServer();

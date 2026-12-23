@@ -64,6 +64,21 @@ export const APP_NAV_ITEMS = [
     ],
   },
   {
+    path: '/hrms/dashboard',
+    label: 'HRMS Access',
+    icon: 'labours',
+    module: 'hrms',
+    section: 'MANAGEMENT',
+    children: [
+      { path: '/hrms/dashboard', label: 'Dashboard', icon: 'dashboard', module: 'hrms' },
+      { path: '/hrms/departments', label: 'Departments', icon: 'organization', module: 'hrms_departments' },
+      { path: '/hrms/sub-departments', label: 'Sub Departments', icon: 'roles', module: 'hrms_sub_departments' },
+      { path: '/hrms/designations', label: 'Designations', icon: 'approvals', module: 'hrms_designations' },
+      { path: '/hrms/employee-tagging', label: 'Employee Tagging', icon: 'labours', module: 'hrms_employee_tagging' },
+      { path: '/hrms/settings', label: 'Settings', icon: 'settings', module: 'hrms_settings' },
+    ],
+  },
+  {
     path: '/reports',
     label: 'Reports',
     icon: 'reports',

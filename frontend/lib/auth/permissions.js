@@ -26,6 +26,12 @@ export const PERMISSION_MODULES = [
   { key: 'jattu_entry_exit', label: 'JATTU Entry & Exit' },
   { key: 'jattu_activity', label: 'JATTU Activity' },
   { key: 'jattu_attendance', label: 'JATTU Attendance History' },
+  { key: 'hrms', label: 'HRMS Dashboard' },
+  { key: 'hrms_departments', label: 'HRMS Departments' },
+  { key: 'hrms_sub_departments', label: 'HRMS Sub Departments' },
+  { key: 'hrms_designations', label: 'HRMS Designations' },
+  { key: 'hrms_employee_tagging', label: 'HRMS Employee Tagging' },
+  { key: 'hrms_settings', label: 'HRMS Settings' },
 ];
 
 /** Modules that can grant or manage other accounts — treat as privileged. */

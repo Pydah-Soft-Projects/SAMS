@@ -1,0 +1,28 @@
+import mongoose from 'mongoose';
+
+/**
+ * HRMS Sub-Department model belonging to an `HrmsDepartment`.
+ * Intentionally decoupled from SAMS facility `Department` and `Division`.
+ */
+const hrmsSubDepartmentSchema = new mongoose.Schema(
+  {
+    departmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'HrmsDepartment',
+      required: true,
+    },
+    name: { type: String, required: true, trim: true },
+    code: { type: String, trim: true, uppercase: true, default: '' },
+    slug: { type: String, required: true, lowercase: true, trim: true },
+    headName: { type: String, trim: true, default: '' },
+    description: { type: String, trim: true, default: '' },
+    isActive: { type: Boolean, default: true },
+    metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
+  },
+  { timestamps: true }
+);
+
+hrmsSubDepartmentSchema.index({ departmentId: 1, slug: 1 }, { unique: true });
+hrmsSubDepartmentSchema.index({ departmentId: 1, isActive: 1 });
+
+export default mongoose.model('HrmsSubDepartment', hrmsSubDepartmentSchema);

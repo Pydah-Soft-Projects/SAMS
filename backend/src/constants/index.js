@@ -234,6 +234,12 @@ export const PERMISSION_MODULES = {
   JATTU_ACTIVITY: 'jattu_activity',
   JATTU_ATTENDANCE: 'jattu_attendance',
   ATTENDANCE_EXCEL: 'attendance_excel',
+  HRMS: 'hrms',
+  HRMS_DEPARTMENTS: 'hrms_departments',
+  HRMS_SUB_DEPARTMENTS: 'hrms_sub_departments',
+  HRMS_DESIGNATIONS: 'hrms_designations',
+  HRMS_EMPLOYEE_TAGGING: 'hrms_employee_tagging',
+  HRMS_SETTINGS: 'hrms_settings',
 };
 
 export const PERMISSION_MODULE_LIST = Object.values(PERMISSION_MODULES);
@@ -266,6 +272,12 @@ export const PERMISSION_LABELS = {
   jattu_entry_exit: 'JATTU Entry & Exit',
   jattu_activity: 'JATTU Activity',
   jattu_attendance: 'JATTU Attendance History',
+  hrms: 'HRMS Dashboard',
+  hrms_departments: 'HRMS Departments',
+  hrms_sub_departments: 'HRMS Sub Departments',
+  hrms_designations: 'HRMS Designations',
+  hrms_employee_tagging: 'HRMS Employee Tagging',
+  hrms_settings: 'HRMS Settings',
 };
 
 export function emptyPermissions() {

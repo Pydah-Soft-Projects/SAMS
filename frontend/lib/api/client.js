@@ -714,5 +714,44 @@ export const api = {
       if (params?.limit) query.append('limit', String(params.limit));
       return request(`/payroll/attendance-change-history?${query.toString()}`);
     },
-  }
+  },
+
+  hrms: {
+    dashboard: () => request('/hrms/dashboard'),
+    departments: {
+      list: (params = {}) => request(`/hrms/departments${toQuery(params)}`),
+      get: (id) => request(`/hrms/departments/${id}`),
+      create: (data) => request('/hrms/departments', { method: 'POST', body: JSON.stringify(data) }),
+      update: (id, data) => request(`/hrms/departments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+      delete: (id) => request(`/hrms/departments/${id}`, { method: 'DELETE' }),
+    },
+    subDepartments: {
+      list: (params = {}) => request(`/hrms/sub-departments${toQuery(params)}`),
+      get: (id) => request(`/hrms/sub-departments/${id}`),
+      create: (data) => request('/hrms/sub-departments', { method: 'POST', body: JSON.stringify(data) }),
+      update: (id, data) => request(`/hrms/sub-departments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+      delete: (id) => request(`/hrms/sub-departments/${id}`, { method: 'DELETE' }),
+    },
+    designations: {
+      list: (params = {}) => request(`/hrms/designations${toQuery(params)}`),
+      get: (id) => request(`/hrms/designations/${id}`),
+      create: (data) => request('/hrms/designations', { method: 'POST', body: JSON.stringify(data) }),
+      update: (id, data) => request(`/hrms/designations/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+      delete: (id) => request(`/hrms/designations/${id}`, { method: 'DELETE' }),
+    },
+    employeeTags: {
+      searchEmployees: (params = {}) => request(`/hrms/employees/search${toQuery(params)}`),
+      list: (params = {}) => request(`/hrms/employee-tags${toQuery(params)}`),
+      create: (data) => request('/hrms/employee-tags', { method: 'POST', body: JSON.stringify(data) }),
+      update: (id, data) => request(`/hrms/employee-tags/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+      delete: (id) => request(`/hrms/employee-tags/${id}`, { method: 'DELETE' }),
+    },
+    settings: {
+      listSources: () => request('/hrms/settings/sources'),
+      createSource: (data) => request('/hrms/settings/sources', { method: 'POST', body: JSON.stringify(data) }),
+      updateSource: (id, data) => request(`/hrms/settings/sources/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+      deleteSource: (id) => request(`/hrms/settings/sources/${id}`, { method: 'DELETE' }),
+      testSource: (id) => request(`/hrms/settings/sources/${id}/test`, { method: 'POST' }),
+    },
+  },
 };

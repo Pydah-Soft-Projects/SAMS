@@ -45,6 +45,20 @@ export const SUPER_ADMIN_NAV_ITEMS = [
     ],
   },
   {
+    path: '/hrms/dashboard',
+    label: 'HRMS Access',
+    icon: 'labours',
+    module: 'hrms',
+    children: [
+      { path: '/hrms/dashboard', label: 'Dashboard', module: 'hrms' },
+      { path: '/hrms/departments', label: 'Departments', module: 'hrms_departments' },
+      { path: '/hrms/sub-departments', label: 'Sub Departments', module: 'hrms_sub_departments' },
+      { path: '/hrms/designations', label: 'Designations', module: 'hrms_designations' },
+      { path: '/hrms/employee-tagging', label: 'Employee Tagging', module: 'hrms_employee_tagging' },
+      { path: '/hrms/settings', label: 'Settings', module: 'hrms_settings' },
+    ],
+  },
+  {
     path: '/reports',
     label: 'Reports',
     icon: 'reports',
