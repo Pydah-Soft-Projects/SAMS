@@ -826,7 +826,13 @@ function LoginForm({ deviceFingerprint = '', bootstrapMode = false, geoLocationE
   function handleGateSelect(params) {
     const session = normalizeGateSession(params);
     setGateSession(session);
-    router.replace(buildEntryExitUrl(session));
+    setSubmitting(true);
+    const targetUrl = buildEntryExitUrl(session);
+    if (typeof window !== 'undefined') {
+      window.location.assign(targetUrl);
+      return;
+    }
+    router.replace(targetUrl);
   }
 
   async function handlePasswordSubmit(e) {
@@ -861,7 +867,7 @@ function LoginForm({ deviceFingerprint = '', bootstrapMode = false, geoLocationE
       <div className="login-shell">
         <LoginHero />
         <LoginCard
-          wide submitting={false}
+          wide submitting={submitting} loaderMessage="Opening gate…"
           title={`Hello, ${displayName || username}`}
           subtitle="Select your division and department (or gate) to begin."
           step={step} flow={flow} onStepClick={handleStepClick}
@@ -983,7 +989,7 @@ function LoginForm({ deviceFingerprint = '', bootstrapMode = false, geoLocationE
           {(step === 'password' || (step === 'geo-verify' && error)) && (
             <button type="button" className="login-back-link" onClick={() => {
               if (step === 'geo-verify') { resetToUsername(); }
-              else if (flow === 'gate') { setPassword(''); setPendingGateSession(null); setStep('gate-select'); setError(''); }
+              else if (flow === 'gate') { setPassword(''); setStep('gate-select'); setError(''); }
               else { resetToUsername(); }
             }}>
               {step === 'geo-verify' ? '← Back' : flow === 'gate' ? '← Back to gate selection' : '← Change username'}

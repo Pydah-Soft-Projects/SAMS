@@ -382,16 +382,37 @@ function toObjectIdArray(ids) {
     .map((id) => new mongoose.Types.ObjectId(id));
 }
 
+const DIVISION_ACTIVITY_CACHE_TTL_MS = 15_000;
+const divisionActivityCache = new Map();
+
 /**
  * Registration ids that have any check-in activity (granted gate log or day pass)
  * inside the given divisions, optionally constrained to a date range.
+ * Caches in-flight/recent results briefly so parallel export chunks share one DB scan.
  */
 async function registrationIdsWithDivisionActivity(divisionObjIds, { from, toDate } = {}) {
-  return registrationIdsWithActivity({
+  const key = `${(divisionObjIds || []).map((id) => id.toString()).sort().join(',')}|${from || ''}|${toDate || ''}`;
+  const now = Date.now();
+  const cached = divisionActivityCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.promise;
+  }
+
+  const promise = registrationIdsWithActivity({
     from,
     toDate,
     divisionObjIds: divisionObjIds?.length ? divisionObjIds : null,
+  }).catch((err) => {
+    divisionActivityCache.delete(key);
+    throw err;
   });
+
+  if (divisionActivityCache.size > 50) {
+    const oldestKey = divisionActivityCache.keys().next().value;
+    divisionActivityCache.delete(oldestKey);
+  }
+  divisionActivityCache.set(key, { promise, expiresAt: now + DIVISION_ACTIVITY_CACHE_TTL_MS });
+  return promise;
 }
 
 /**
@@ -1818,19 +1839,38 @@ export async function getAttendanceHistoryGrid({
     }
   }
 
-  // Get total count from DB directly
-  const total = await Registration.countDocuments(regQuery);
+  // Get total count and current page registrations in parallel.
+  // Sort with _id tie-breaker so paginated export chunks never skip/duplicate rows.
   const startIdx = (pageN - 1) * limitN;
+  const regSelect = {
+    _id: 1,
+    formData: 1,
+    registrationCode: 1,
+    roleId: 1,
+    payFrequency: 1,
+    formId: 1,
+    createdAt: 1,
+    ...(isExport ? {} : { photoPath: 1 }),
+    customPayDays: 1,
+    payAmount: 1,
+    displayName: 1,
+    displayPhone: 1,
+    selections: 1,
+    workingHours: 1,
+    shiftId: 1,
+  };
 
-  // Fetch only the registrations for the current page
-  const pageRegs = await Registration.find(regQuery)
-    .select({ _id: 1, formData: 1, registrationCode: 1, roleId: 1, payFrequency: 1, formId: 1, createdAt: 1, photoPath: 1, customPayDays: 1, payAmount: 1, displayName: 1, displayPhone: 1, selections: 1, workingHours: 1, shiftId: 1 })
-    .populate('roleId', 'name slug')
-    .populate('formId', 'fields')
-    .sort({ createdAt: 1 })
-    .skip(startIdx)
-    .limit(limitN)
-    .lean();
+  const [total, pageRegs] = await Promise.all([
+    isExport && pageN > 1 ? Promise.resolve(null) : Registration.countDocuments(regQuery),
+    Registration.find(regQuery)
+      .select(regSelect)
+      .populate('roleId', 'name slug')
+      .populate('formId', 'fields')
+      .sort({ createdAt: 1, _id: 1 })
+      .skip(startIdx)
+      .limit(limitN)
+      .lean(),
+  ]);
 
   pageRegs.forEach(reg => {
     reg._display = buildDisplayInfo(reg.formData || {}, reg.formId?.fields || []);
@@ -1838,21 +1878,23 @@ export async function getAttendanceHistoryGrid({
 
   const pageIds = pageRegs.map(r => r._id);
 
-  // Extract global selections using MongoDB aggregation for all verified registrations
+  // Extract global selections only for initial UI load (skip during export/pagination)
   const globalSelectionOptions = {};
-  try {
-    const optionsAgg = await Registration.aggregate([
-      { $match: { status: REGISTRATION_STATUS.VERIFIED } },
-      { $unwind: "$selections" },
-      { $group: { _id: { label: "$selections.label", value: "$selections.value" } } }
-    ]);
-    for (const { _id } of optionsAgg) {
-      if (!_id || !_id.label || !_id.value) continue;
-      if (!globalSelectionOptions[_id.label]) globalSelectionOptions[_id.label] = new Set();
-      globalSelectionOptions[_id.label].add(_id.value);
+  if (!isExport && pageN === 1) {
+    try {
+      const optionsAgg = await Registration.aggregate([
+        { $match: { status: REGISTRATION_STATUS.VERIFIED } },
+        { $unwind: "$selections" },
+        { $group: { _id: { label: "$selections.label", value: "$selections.value" } } }
+      ]);
+      for (const { _id } of optionsAgg) {
+        if (!_id || !_id.label || !_id.value) continue;
+        if (!globalSelectionOptions[_id.label]) globalSelectionOptions[_id.label] = new Set();
+        globalSelectionOptions[_id.label].add(_id.value);
+      }
+    } catch (e) {
+      console.error('Failed to aggregate global selection options:', e.message);
     }
-  } catch (e) {
-    console.error('Failed to aggregate global selection options:', e.message);
   }
 
   if (pageIds.length === 0) {
@@ -1959,23 +2001,15 @@ export async function getAttendanceHistoryGrid({
     logsByRegDate.get(key).push(log);
   }
 
-  const shiftMap = await loadShiftMap(collectShiftIdsFromPasses(passes));
-
   // Dates absorbed into a previous overnight shift row — marked blank per registration.
   const absorbedByReg = buildAbsorbedDatesByReg(passByRegDate);
 
-  // Manual admin status overrides across all registrations on this page.
-  const overrideMap = await loadOverrideMapForRegistrations(
-    orderedRegs.map((reg) => reg._id),
-    from,
-    toDate
-  );
-
-  const lockedDateSets = await loadLockedDateSetsByRegistration(
-    orderedRegs.map((reg) => reg._id),
-    from,
-    toDate
-  );
+  const pageRegIds = orderedRegs.map((reg) => reg._id);
+  const [shiftMap, overrideMap, lockedDateSets] = await Promise.all([
+    loadShiftMap(collectShiftIdsFromPasses(passes)),
+    loadOverrideMapForRegistrations(pageRegIds, from, toDate),
+    isExport ? Promise.resolve(new Map()) : loadLockedDateSetsByRegistration(pageRegIds, from, toDate),
+  ]);
 
   const employees = orderedRegs
     .map((reg) => {
@@ -1986,7 +2020,7 @@ export async function getAttendanceHistoryGrid({
       const absorbedDates = absorbedByReg.get(regId) || new Set();
       const lockedDates = lockedDateSets.get(regId) || new Set();
 
-      const days = applyPayLocksToDays(dates.map((date) => {
+      const resolvedDays = dates.map((date) => {
         // Suppress dates absorbed into the previous overnight shift row
         if (absorbedDates.has(date)) {
           return {
@@ -2025,7 +2059,34 @@ export async function getAttendanceHistoryGrid({
           return day;
         }
         return applyDayOverride(day, override);
-      }), lockedDates);
+      });
+
+      const days = isExport ? resolvedDays : applyPayLocksToDays(resolvedDays, lockedDates);
+
+      if (isExport) {
+        return {
+          registrationId: regId,
+          displayName: display.displayName,
+          registrationCode: reg.registrationCode,
+          roleName: role?.name || '—',
+          selections: display.selections || [],
+          payAmount: reg.payAmount ?? null,
+          summary: summarizeAttendanceDays(days),
+          payment: calculatePaymentSummary({
+            payFrequency: reg.payFrequency,
+            customPayDays: reg.customPayDays,
+            payAmount: reg.payAmount,
+            days,
+          }),
+          days: days.map((d) => ({
+            date: d.date,
+            status: d.status,
+            code: d.code,
+            shiftName: d.shiftName,
+            activityHours: d.activityHours,
+          })),
+        };
+      }
 
       const unlockedDays = days.filter((day) => !day.payLocked);
 
@@ -2083,7 +2144,7 @@ export async function getAttendanceHistoryGrid({
     page: pageN,
     limit: limitN,
     total,
-    hasMore: startIdx + limitN < total,
+    hasMore: total != null ? startIdx + limitN < total : pageRegs.length === limitN,
   };
 }
 
