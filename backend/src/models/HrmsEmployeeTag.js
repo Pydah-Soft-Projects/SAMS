@@ -52,6 +52,31 @@ const hrmsEmployeeTagSchema = new mongoose.Schema(
       trim: true,
       default: '',
     },
+    employeeGroupId: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    employeeGroupName: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    employeeGroupCode: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    hrmsAuthToken: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    hrmsAuthOrigin: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     notes: {
       type: String,
       trim: true,

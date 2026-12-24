@@ -49,13 +49,32 @@ function EmployeeSearchBox({ selectedEmployee, sources, onSelect, onClear }) {
 
   if (selectedEmployee) {
     return (
-      <div className="checkbox-option" style={{ justifyContent: 'space-between', gap: '1rem' }}>
-        <span>
-          <strong>{selectedEmployee.displayName}</strong>
-          {selectedEmployee.employeeId ? ` · ${selectedEmployee.employeeId}` : ''}
-          {selectedEmployee.sourceName ? ` · ${selectedEmployee.sourceName}` : ''}
-          {selectedEmployee.hrmsDepartment ? ` · ${selectedEmployee.hrmsDepartment}` : ''}
-        </span>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '0.75rem',
+          padding: '0.7rem 0.9rem',
+          borderRadius: '10px',
+          background: 'var(--surface-secondary)',
+          border: '1px solid var(--border-color)',
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
+            {selectedEmployee.displayName}
+          </div>
+          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
+            {[
+              selectedEmployee.employeeId ? `ID: ${selectedEmployee.employeeId}` : '',
+              selectedEmployee.hrmsDepartment || '',
+              selectedEmployee.sourceName || '',
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Active HRMS Employee'}
+          </div>
+        </div>
         <button type="button" className="btn-secondary btn-sm" onClick={onClear}>
           Change
         </button>
@@ -88,29 +107,51 @@ function EmployeeSearchBox({ selectedEmployee, sources, onSelect, onClear }) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search by employee name, emp no, or dept..."
           autoComplete="off"
-          style={{ flex: '1 1 200px' }}
+          style={{ flex: '1 1 220px' }}
         />
       </div>
       {query.trim().length < 2 && (
-        <p className="field-hint">Type at least 2 characters to search active untagged HRMS employees.</p>
+        <p className="field-hint" style={{ marginTop: 6, marginBottom: 0 }}>
+          Type at least 2 characters to search active untagged HRMS employees.
+        </p>
       )}
-      {loading && <p className="field-hint">Searching HRMS employees...</p>}
-      {error && <p className="error-msg">{error}</p>}
+      {loading && (
+        <p className="field-hint" style={{ marginTop: 6, marginBottom: 0 }}>
+          Searching HRMS employees...
+        </p>
+      )}
+      {error && (
+        <p className="error-msg" style={{ marginTop: 6, marginBottom: 0 }}>
+          {error}
+        </p>
+      )}
       {!loading && !error && query.trim().length >= 2 && results.length === 0 && (
-        <p className="field-hint">No untagged active HRMS employees matched.</p>
+        <p className="field-hint" style={{ marginTop: 6, marginBottom: 0 }}>
+          No untagged active HRMS employees matched.
+        </p>
       )}
       {results.length > 0 && (
         <div
-          className="checkbox-group su-scroll-list"
           role="listbox"
           aria-label="HRMS employees"
-          style={{ maxHeight: 190, overflowY: 'auto', marginTop: 6 }}
+          style={{
+            maxHeight: 220,
+            overflowY: 'auto',
+            marginTop: '0.5rem',
+            padding: '4px',
+            borderRadius: '10px',
+            border: '1px solid var(--border-color)',
+            background: 'var(--bg, #ffffff)',
+            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.08)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '2px',
+          }}
         >
           {results.map((emp) => (
             <button
               key={`${emp.sourceId || ''}-${emp._id}`}
               type="button"
-              className="checkbox-option"
               role="option"
               aria-selected="false"
               onClick={() => {
@@ -118,14 +159,63 @@ function EmployeeSearchBox({ selectedEmployee, sources, onSelect, onClear }) {
                 setQuery('');
                 setResults([]);
               }}
-              style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
+              style={{
+                width: '100%',
+                flexShrink: 0,
+                whiteSpace: 'normal',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                padding: '0.55rem 0.75rem',
+                borderRadius: '8px',
+                border: 'none',
+                background: 'transparent',
+                textAlign: 'left',
+                cursor: 'pointer',
+                transition: 'background-color 0.15s ease',
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = 'var(--surface-secondary, #f1f5f9)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = 'transparent';
+              }}
             >
-              <span>
-                <strong>{emp.displayName}</strong>
-                {emp.employeeId ? ` · ${emp.employeeId}` : ''}
-                {emp.hrmsDepartment ? ` · ${emp.hrmsDepartment}` : ''}
-                {emp.sourceName ? ` [${emp.sourceName}]` : ''}
-              </span>
+              <div style={{ minWidth: 0 }}>
+                <div
+                  style={{
+                    fontWeight: 600,
+                    fontSize: '0.86rem',
+                    color: 'var(--text-primary, #0f172a)',
+                    lineHeight: 1.3,
+                  }}
+                >
+                  {emp.displayName}
+                </div>
+                {(emp.employeeId || emp.hrmsDepartment) && (
+                  <div
+                    style={{
+                      fontSize: '0.76rem',
+                      color: 'var(--text-muted, #64748b)',
+                      marginTop: 2,
+                      lineHeight: 1.3,
+                    }}
+                  >
+                    {[emp.employeeId ? `ID: ${emp.employeeId}` : '', emp.hrmsDepartment || '']
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </div>
+                )}
+              </div>
+              {emp.sourceName && (
+                <span
+                  className="badge badge-secondary"
+                  style={{ flexShrink: 0, fontSize: '0.72rem' }}
+                >
+                  {emp.sourceName}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -299,7 +389,7 @@ function TagEmployeeModal({
     >
       <div
         className="reg-details-modal"
-        style={{ maxWidth: 600, width: '95vw' }}
+        style={{ maxWidth: 620, width: '95vw' }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="reg-details-modal__header no-print">
@@ -339,12 +429,27 @@ function TagEmployeeModal({
                 HRMS Employee {!isEdit && <span style={{ color: 'var(--color-danger)' }}>*</span>}
               </label>
               {isEdit ? (
-                <div className="checkbox-option" style={{ justifyContent: 'space-between' }}>
-                  <span>
-                    <strong>{initialData.displayName}</strong>
-                    {initialData.employeeId ? ` · ${initialData.employeeId}` : ''}
-                    {initialData.email ? ` · ${initialData.email}` : ''}
-                  </span>
+                <div
+                  style={{
+                    padding: '0.7rem 0.9rem',
+                    borderRadius: '10px',
+                    background: 'var(--surface-secondary)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                >
+                  <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+                    {initialData.displayName}
+                  </div>
+                  {(initialData.employeeId || initialData.email) && (
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                      {[
+                        initialData.employeeId ? `ID: ${initialData.employeeId}` : '',
+                        initialData.email || '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <EmployeeSearchBox
@@ -450,7 +555,16 @@ function TagEmployeeModal({
               </label>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '1.25rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '8px',
+                marginTop: '1.25rem',
+                paddingTop: '1rem',
+                borderTop: '1px solid var(--border-color)',
+              }}
+            >
               <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>
                 Cancel
               </button>
@@ -740,6 +854,7 @@ function HrmsEmployeeTaggingContent() {
                   <th>Designation</th>
                   <th>Sub Department</th>
                   <th>HRMS Department</th>
+                  <th>Employee Group</th>
                   <th>Status</th>
                   <th>Tagged On</th>
                   <th style={{ textAlign: 'right' }}>Actions</th>
@@ -779,6 +894,16 @@ function HrmsEmployeeTaggingContent() {
                       </span>
                     </td>
                     <td>{tag.departmentId?.name || '—'}</td>
+                    <td>
+                      {tag.employeeGroupName ? (
+                        <span className="badge badge-info">
+                          {tag.employeeGroupName}
+                          {tag.employeeGroupCode ? ` (${tag.employeeGroupCode})` : ''}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td>
                       <span className={`badge ${tag.isActive ? 'badge-success' : 'badge-danger'}`}>
                         {tag.isActive ? 'Active' : 'Inactive'}

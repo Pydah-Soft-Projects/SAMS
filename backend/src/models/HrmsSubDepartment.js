@@ -24,6 +24,12 @@ const hrmsSubDepartmentSchema = new mongoose.Schema(
     slug: { type: String, required: true, lowercase: true, trim: true },
     headName: { type: String, trim: true, default: '' },
     description: { type: String, trim: true, default: '' },
+    geoTag: {
+      latitude: { type: Number, min: -90, max: 90, default: null },
+      longitude: { type: Number, min: -180, max: 180, default: null },
+      radius: { type: Number, min: 1, max: 100000, default: 100 },
+      address: { type: String, trim: true, default: '' },
+    },
     isActive: { type: Boolean, default: true },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
   },

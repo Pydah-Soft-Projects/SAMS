@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -137,7 +137,7 @@ export default function VehiclesPage() {
         }
         .vehicle-master-btn-new-reg:hover {
           color: #fef08a !important;
-          background: #1d4ed8 !important;
+          background: #047857 !important;
           box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
         }
         .vehicle-master-btn-icon {

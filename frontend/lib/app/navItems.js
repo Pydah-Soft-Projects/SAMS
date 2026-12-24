@@ -75,6 +75,8 @@ export const APP_NAV_ITEMS = [
       { path: '/hrms/sub-departments', label: 'Sub Departments', icon: 'roles', module: 'hrms_sub_departments' },
       { path: '/hrms/designations', label: 'Designations', icon: 'approvals', module: 'hrms_designations' },
       { path: '/hrms/employee-tagging', label: 'Employee Tagging', icon: 'labours', module: 'hrms_employee_tagging' },
+      { path: '/hrms/mark-attendance', label: 'Mark Attendance', icon: 'attendance', module: 'hrms_mark_attendance' },
+      { path: '/hrms/reports', label: 'Attendance Reports', icon: 'reports', module: 'hrms' },
       { path: '/hrms/settings', label: 'Settings', icon: 'settings', module: 'hrms_settings' },
     ],
   },
@@ -201,6 +203,17 @@ function isItemVisible(item, user, can, gateSessionUrl) {
 }
 
 export function getNavItemsForUser(user, can, gateSessionUrl) {
+  if (user?.isHrmsTaggedUser || user?.userType === 'hrms_tagged_employee') {
+    return [
+      {
+        path: '/hrms/mark-attendance',
+        label: 'Mark Attendance',
+        icon: 'attendance',
+        module: 'hrms_mark_attendance',
+        section: 'GENERAL',
+      },
+    ];
+  }
   return APP_NAV_ITEMS.filter((item) => isItemVisible(item, user, can, gateSessionUrl));
 }
 

@@ -1,10 +1,11 @@
-'use client';
+﻿'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import PageShell from '@/components/PageShell';
 import WriteAccess from '@/components/WriteAccess';
+import GeoTagFieldSection from '@/components/GeoTagFieldSection';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { useAuth } from '@/components/AuthProvider';
@@ -73,7 +74,7 @@ function DepartmentQrModal({ department, onClose }) {
             body { font-family: system-ui, -apple-system, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #fff; color: #0f172a; }
             .card { border: 2px solid #e2e8f0; border-radius: 16px; padding: 28px; text-align: center; max-width: 340px; width: 100%; }
             h2 { margin: 0 0 4px; font-size: 20px; }
-            .code { color: #1a56ff; font-weight: 700; font-size: 13px; margin-bottom: 16px; }
+            .code { color: #059669; font-weight: 700; font-size: 13px; margin-bottom: 16px; }
             img { width: 240px; height: 240px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px; }
             .meta { margin-top: 14px; font-size: 12px; color: #475569; line-height: 1.5; }
           </style>
@@ -113,7 +114,7 @@ function DepartmentQrModal({ department, onClose }) {
             <div>
               <h3 className="reg-details-modal__title">{department.name}</h3>
               <p className="reg-details-modal__sub">
-                {department.code ? `Code: ${department.code} · ` : ''}HRMS Department QR Code
+                {department.code ? `Code: ${department.code} Â· ` : ''}HRMS Department QR Code
               </p>
             </div>
           </div>
@@ -224,38 +225,9 @@ function DepartmentFormModal({ initialData, onClose, onSaved }) {
       : '100'
   );
   const [address, setAddress] = useState(initialData?.geoTag?.address || '');
-  const [locating, setLocating] = useState(false);
   const [isActive, setIsActive] = useState(initialData?.isActive !== undefined ? initialData.isActive : true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-
-  function handleUseCurrentLocation() {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setError('Geolocation is not supported by this browser.');
-      return;
-    }
-    setLocating(true);
-    setError('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLatitude(pos.coords.latitude.toFixed(6));
-        setLongitude(pos.coords.longitude.toFixed(6));
-        setLocating(false);
-      },
-      (err) => {
-        setError(err?.message || 'Unable to retrieve current GPS location.');
-        setLocating(false);
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    );
-  }
-
-  function handleClearGeoTag() {
-    setLatitude('');
-    setLongitude('');
-    setRadius('100');
-    setAddress('');
-  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -389,85 +361,18 @@ function DepartmentFormModal({ initialData, onClose, onSaved }) {
               />
             </div>
 
-            <div
-              style={{
-                padding: '0.85rem',
-                borderRadius: '10px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--surface-secondary)',
-                marginBottom: '1rem',
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
-                <strong style={{ fontSize: '0.85rem' }}>Geo-Tagging (Location)</strong>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <button
-                    type="button"
-                    className="btn-secondary btn-sm"
-                    onClick={handleUseCurrentLocation}
-                    disabled={locating}
-                  >
-                    {locating ? 'Locating...' : 'Use Current GPS'}
-                  </button>
-                  {(latitude || longitude || address) && (
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={handleClearGeoTag}
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.6rem' }}>
-                <div className="form-group" style={{ marginBottom: '0.5rem' }}>
-                  <label htmlFor="hrms-dept-lat">Latitude</label>
-                  <input
-                    id="hrms-dept-lat"
-                    type="number"
-                    step="any"
-                    value={latitude}
-                    onChange={(e) => setLatitude(e.target.value)}
-                    placeholder="e.g. 17.385044"
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: '0.5rem' }}>
-                  <label htmlFor="hrms-dept-lng">Longitude</label>
-                  <input
-                    id="hrms-dept-lng"
-                    type="number"
-                    step="any"
-                    value={longitude}
-                    onChange={(e) => setLongitude(e.target.value)}
-                    placeholder="e.g. 78.486671"
-                  />
-                </div>
-                <div className="form-group" style={{ marginBottom: '0.5rem' }}>
-                  <label htmlFor="hrms-dept-radius">Radius (m)</label>
-                  <input
-                    id="hrms-dept-radius"
-                    type="number"
-                    min={1}
-                    max={100000}
-                    value={radius}
-                    onChange={(e) => setRadius(e.target.value)}
-                    placeholder="100"
-                  />
-                </div>
-              </div>
-
-              <div className="form-group" style={{ marginBottom: 0 }}>
-                <label htmlFor="hrms-dept-address">Location / Address Label</label>
-                <input
-                  id="hrms-dept-address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Optional site address or landmark"
-                />
-              </div>
-            </div>
+            <GeoTagFieldSection
+              idPrefix="hrms-dept"
+              latitude={latitude}
+              longitude={longitude}
+              radius={radius}
+              address={address}
+              onLatitudeChange={setLatitude}
+              onLongitudeChange={setLongitude}
+              onRadiusChange={setRadius}
+              onAddressChange={setAddress}
+              onError={setError}
+            />
 
             <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <input
@@ -656,8 +561,8 @@ function HrmsDepartmentsContent() {
                         <div className="sub-text">{dept.description}</div>
                       )}
                     </td>
-                    <td>{dept.code || '—'}</td>
-                    <td>{dept.headName || '—'}</td>
+                    <td>{dept.code || 'â€”'}</td>
+                    <td>{dept.headName || 'â€”'}</td>
                     <td>
                       {hasGeoTag(dept) ? (
                         <div>
@@ -669,7 +574,7 @@ function HrmsDepartmentsContent() {
                             style={{ textDecoration: 'none' }}
                             title="Open in Google Maps"
                           >
-                            {Number(dept.geoTag.latitude).toFixed(4)}, {Number(dept.geoTag.longitude).toFixed(4)} · {dept.geoTag.radius || 100}m
+                            {Number(dept.geoTag.latitude).toFixed(4)}, {Number(dept.geoTag.longitude).toFixed(4)} Â· {dept.geoTag.radius || 100}m
                           </a>
                           {dept.geoTag.address && (
                             <div className="sub-text">{dept.geoTag.address}</div>

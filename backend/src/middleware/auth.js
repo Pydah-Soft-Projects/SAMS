@@ -1,5 +1,6 @@
 import jwt from 'jsonwebtoken';
 import SystemUser from '../models/SystemUser.js';
+import HrmsEmployeeTag from '../models/HrmsEmployeeTag.js';
 import { PERMISSION_MODULE_LIST } from '../constants/index.js';
 import {
   gateAccessModesToObject,
@@ -145,6 +146,8 @@ export function signToken(user) {
     {
       sub: user._id.toString(),
       userId: user._id.toString(),
+      userType: user.userType || (user.isHrmsTaggedUser ? 'hrms_tagged_employee' : 'system_user'),
+      hrmsTagId: user.isHrmsTaggedUser ? user._id.toString() : undefined,
       isSuperAdmin: Boolean(user.isSuperAdmin),
       username: user.username,
     },
@@ -192,6 +195,50 @@ export async function authenticate(req, res, next) {
 
   // ── Cache miss: fetch from DB, populate, then cache ────────────────────
   try {
+    if (payload.userType === 'hrms_tagged_employee') {
+      const tag = await HrmsEmployeeTag.findById(payload.hrmsTagId || userId)
+        .populate('departmentId', 'name code slug geoTag isActive')
+        .populate('subDepartmentId', 'name code slug geoTag isActive')
+        .populate('designationId', 'name code isActive')
+        .lean();
+
+      if (!tag || !tag.isActive) {
+        return res.status(401).json({ error: 'Invalid or inactive tagged employee' });
+      }
+
+      const taggedUser = {
+        _id: tag._id,
+        userType: 'hrms_tagged_employee',
+        isHrmsTaggedUser: true,
+        username: tag.employeeId || tag.email || tag.hrmsEmployeeId,
+        displayName: tag.displayName,
+        email: tag.email || '',
+        employeeId: tag.employeeId || '',
+        hrmsEmployeeId: tag.hrmsEmployeeId,
+        hrmsTag: tag,
+        isSuperAdmin: false,
+        isActive: tag.isActive,
+        divisionIds: [],
+        gateIds: [],
+        gateAccessModes: {},
+        departmentIds: [],
+        departmentAccessModes: {},
+        systemRoleId: {
+          _id: tag.designationId?._id || null,
+          name: tag.designationId?.name || 'HRMS Employee',
+          slug: 'hrms-tagged-employee',
+          isActive: true,
+          permissions: {
+            hrms_mark_attendance: { read: true, write: true },
+          },
+        },
+      };
+
+      cacheSet(userId, taggedUser);
+      req.user = taggedUser;
+      return next();
+    }
+
     const user = await SystemUser.findById(userId)
       .populate('systemRoleId', 'name slug permissions isActive')
       .populate('divisionIds', 'name slug')

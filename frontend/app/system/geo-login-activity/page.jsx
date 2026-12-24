@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
@@ -528,7 +528,7 @@ export default function GeoLoginActivityPage() {
           width: 200px;
           outline: none;
         }
-        .soc-search input:focus { border-color: #3b82f6; }
+        .soc-search input:focus { border-color: #0D9488; }
 
         .soc-select {
           border: 1px solid #cbd5e1;
@@ -612,11 +612,11 @@ export default function GeoLoginActivityPage() {
           transition: background 0.1s;
         }
         .soc-row:hover { background: #f8fafc; }
-        .soc-row.selected { background: #eff6ff; }
+        .soc-row.selected { background: #ECFDF5; }
         
         .row-allowed, .row-granted, .row-verified { border-left-color: #10b981; }
         .row-denied { border-left-color: #ef4444; }
-        .row-bypassed { border-left-color: #3b82f6; }
+        .row-bypassed { border-left-color: #0D9488; }
         .row-unknown { border-left-color: #94a3b8; }
         
         .soc-row:hover.row-allowed, .soc-row:hover.row-verified { border-left-color: #059669; }
@@ -649,7 +649,7 @@ export default function GeoLoginActivityPage() {
         }
         .badge-allowed, .badge-granted, .badge-verified { background: #dcfce7; color: #166534; }
         .badge-denied { background: #fee2e2; color: #991b1b; }
-        .badge-bypassed { background: #eff6ff; color: #1d4ed8; }
+        .badge-bypassed { background: #ECFDF5; color: #047857; }
         .badge-unknown, .badge-error { background: #f1f5f9; color: #475569; }
 
         .distance-cell { display: flex; align-items: baseline; gap: 2px; }

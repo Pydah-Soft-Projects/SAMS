@@ -729,6 +729,7 @@ export const api = {
     subDepartments: {
       list: (params = {}) => request(`/hrms/sub-departments${toQuery(params)}`),
       get: (id) => request(`/hrms/sub-departments/${id}`),
+      qr: (id) => request(`/hrms/sub-departments/${id}/qr`),
       create: (data) => request('/hrms/sub-departments', { method: 'POST', body: JSON.stringify(data) }),
       update: (id, data) => request(`/hrms/sub-departments/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
       delete: (id) => request(`/hrms/sub-departments/${id}`, { method: 'DELETE' }),
@@ -753,6 +754,14 @@ export const api = {
       updateSource: (id, data) => request(`/hrms/settings/sources/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
       deleteSource: (id) => request(`/hrms/settings/sources/${id}`, { method: 'DELETE' }),
       testSource: (id) => request(`/hrms/settings/sources/${id}/test`, { method: 'POST' }),
+    },
+    markAttendance: {
+      context: (params = {}) => request(`/hrms/mark-attendance/context${toQuery(params)}`),
+      history: (params = {}) => request(`/hrms/mark-attendance/history${toQuery(params)}`),
+      submit: (formData) => request('/hrms/mark-attendance', { method: 'POST', body: formData }),
+    },
+    reports: {
+      attendance: (params = {}) => request(`/hrms/reports/attendance${toQuery(params)}`),
     },
   },
 };

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useEffect, useCallback } from 'react';
+import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 
 const MIRROR_STORAGE_KEY = 'smas.cameraCapture.mirrored';
 const FACING_STORAGE_KEY = 'smas.cameraCapture.facingMode';
@@ -37,10 +38,19 @@ export default function CameraCapture({
   /** Show front/rear camera flip control (needed on phones). */
   enableFlip = true,
   defaultFacingMode = 'user',
+  /** Require live physical human face + blink/motion liveness before capture. */
+  requireHumanLiveness = false,
 }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
+  const landmarkerRef = useRef(null);
+  const livenessRafRef = useRef(null);
+  const lastDetectTsRef = useRef(0);
+  const blinkPhaseRef = useRef('open');
+  const headSamplesRef = useRef([]);
+  const missingFaceSinceRef = useRef(null);
+
   const [active, setActive] = useState(false);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
@@ -48,6 +58,13 @@ export default function CameraCapture({
   const [facingMode, setFacingMode] = useState(defaultFacingMode);
   const [hasMultipleCameras, setHasMultipleCameras] = useState(false);
   const [flipping, setFlipping] = useState(false);
+  const [livenessReady, setLivenessReady] = useState(!requireHumanLiveness);
+  const [livenessStatus, setLivenessStatus] = useState({
+    modelLoaded: !requireHumanLiveness,
+    faceCount: 0,
+    verified: !requireHumanLiveness,
+    message: requireHumanLiveness ? 'Initializing human detection...' : '',
+  });
 
   // Restore mirror + facing preferences for this device/browser.
   useEffect(() => {
@@ -103,6 +120,175 @@ export default function CameraCapture({
   }, [stopStream]);
 
   useEffect(() => () => stopStream(), [stopStream]);
+
+  // Load MediaPipe FaceLandmarker when requireHumanLiveness is enabled
+  useEffect(() => {
+    if (!requireHumanLiveness) return undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm'
+        );
+        const landmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numFaces: 2,
+          outputFaceBlendshapes: true,
+        });
+        if (!cancelled) {
+          landmarkerRef.current = landmarker;
+          setLivenessStatus((prev) => ({
+            ...prev,
+            modelLoaded: true,
+            message: 'Look at the camera and blink once to verify physical presence.',
+          }));
+        }
+      } catch {
+        if (!cancelled) {
+          setLivenessStatus((prev) => ({
+            ...prev,
+            modelLoaded: false,
+            message: 'Unable to load human detection model. Check network and retry.',
+          }));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      try {
+        landmarkerRef.current?.close?.();
+      } catch {
+        // ignore
+      }
+      landmarkerRef.current = null;
+    };
+  }, [requireHumanLiveness]);
+
+  // Run real-time human face + liveness detection loop while camera is active
+  useEffect(() => {
+    if (!requireHumanLiveness || !active || preview) {
+      if (livenessRafRef.current) {
+        cancelAnimationFrame(livenessRafRef.current);
+        livenessRafRef.current = null;
+      }
+      return undefined;
+    }
+
+    let cancelled = false;
+    const loop = () => {
+      if (cancelled) return;
+      const video = videoRef.current;
+      const landmarker = landmarkerRef.current;
+      const now = performance.now();
+
+      if (video && landmarker && video.readyState >= 2 && now - lastDetectTsRef.current > 60) {
+        lastDetectTsRef.current = now;
+        try {
+          const result = landmarker.detectForVideo(video, now);
+          const faces = result?.faceLandmarks || [];
+          const faceCount = faces.length;
+
+          if (faceCount === 0) {
+            if (!missingFaceSinceRef.current) missingFaceSinceRef.current = now;
+            if (now - missingFaceSinceRef.current > 1500) {
+              blinkPhaseRef.current = 'open';
+              headSamplesRef.current = [];
+              setLivenessReady(false);
+              setLivenessStatus((prev) => ({
+                ...prev,
+                faceCount: 0,
+                verified: false,
+                message: 'No human face detected — face the camera directly.',
+              }));
+            } else {
+              setLivenessStatus((prev) => ({
+                ...prev,
+                faceCount: 0,
+                message: 'No human face detected — face the camera directly.',
+              }));
+            }
+          } else if (faceCount > 1) {
+            blinkPhaseRef.current = 'open';
+            headSamplesRef.current = [];
+            setLivenessReady(false);
+            setLivenessStatus((prev) => ({
+              ...prev,
+              faceCount,
+              verified: false,
+              message: 'Multiple faces detected — only one physical person is allowed.',
+            }));
+          } else {
+            missingFaceSinceRef.current = null;
+            const nose = faces[0]?.[1];
+            if (nose) {
+              headSamplesRef.current.push({ x: nose.x, y: nose.y, z: nose.z || 0 });
+              if (headSamplesRef.current.length > 20) headSamplesRef.current.shift();
+            }
+
+            // Check eye blink blendshapes
+            let blinkCompleted = false;
+            const shapes = result?.faceBlendshapes?.[0]?.categories || [];
+            const leftBlink = shapes.find((s) => s.categoryName === 'eyeBlinkLeft')?.score || 0;
+            const rightBlink = shapes.find((s) => s.categoryName === 'eyeBlinkRight')?.score || 0;
+            const eyesClosed = (leftBlink > 0.3 && rightBlink > 0.3) || (leftBlink + rightBlink) / 2 > 0.34;
+            if (blinkPhaseRef.current === 'open' && eyesClosed) {
+              blinkPhaseRef.current = 'closed';
+            } else if (blinkPhaseRef.current === 'closed' && !eyesClosed) {
+              blinkPhaseRef.current = 'open';
+              blinkCompleted = true;
+            }
+
+            // Also check natural 3D micro-movement across frames (rejects static photos/screens)
+            let naturalMotion = false;
+            if (headSamplesRef.current.length >= 10) {
+              const xs = headSamplesRef.current.map((p) => p.x);
+              const ys = headSamplesRef.current.map((p) => p.y);
+              const span = Math.max(...xs) - Math.min(...xs) + (Math.max(...ys) - Math.min(...ys));
+              if (span > 0.018 && span < 0.35) {
+                naturalMotion = true;
+              }
+            }
+
+            if (blinkCompleted || naturalMotion) {
+              setLivenessReady(true);
+              setLivenessStatus((prev) => ({
+                ...prev,
+                faceCount: 1,
+                verified: true,
+                message: 'Physical person verified. You can capture photo now.',
+              }));
+            } else {
+              setLivenessStatus((prev) => ({
+                ...prev,
+                faceCount: 1,
+                message: prev.verified
+                  ? 'Physical person verified. You can capture photo now.'
+                  : 'Human face detected — blink once or move slightly to verify.',
+              }));
+            }
+          }
+        } catch {
+          // ignore transient frame errors
+        }
+      }
+
+      livenessRafRef.current = requestAnimationFrame(loop);
+    };
+
+    livenessRafRef.current = requestAnimationFrame(loop);
+    return () => {
+      cancelled = true;
+      if (livenessRafRef.current) {
+        cancelAnimationFrame(livenessRafRef.current);
+        livenessRafRef.current = null;
+      }
+    };
+  }, [requireHumanLiveness, active, preview]);
 
   const startCamera = useCallback(
     async (facing = facingMode) => {
@@ -207,6 +393,17 @@ export default function CameraCapture({
 
   function retake() {
     setPreview(null);
+    if (requireHumanLiveness) {
+      blinkPhaseRef.current = 'open';
+      headSamplesRef.current = [];
+      setLivenessReady(false);
+      setLivenessStatus((prev) => ({
+        ...prev,
+        faceCount: 0,
+        verified: false,
+        message: 'Look at the camera and blink once to verify physical presence.',
+      }));
+    }
     onCapture?.(null);
     startCamera(facingMode);
   }
@@ -286,9 +483,38 @@ export default function CameraCapture({
 
       <canvas ref={canvasRef} style={{ display: 'none' }} />
 
+      {requireHumanLiveness && active && !preview && (
+        <div
+          style={{
+            marginTop: '0.6rem',
+            padding: '0.55rem 0.75rem',
+            borderRadius: 8,
+            fontSize: '0.82rem',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.5rem',
+            flexWrap: 'wrap',
+            background: livenessReady ? 'var(--color-success-light, #D1FAE5)' : 'var(--surface-secondary, #F8FAFC)',
+            border: `1px solid ${livenessReady ? 'rgba(16, 185, 129, 0.35)' : 'var(--border-color)'}`,
+            color: livenessReady ? 'var(--color-success-hover, #059669)' : 'var(--text-secondary)',
+          }}
+        >
+          <span>{livenessStatus.message}</span>
+          <span className={`badge ${livenessReady ? 'badge-success' : 'badge-warning'}`}>
+            {livenessReady ? 'Human Verified' : livenessStatus.faceCount === 1 ? 'Verify Liveness' : 'No Face'}
+          </span>
+        </div>
+      )}
+
       <div className="camera-actions">
         {showCaptureButton && (
-          <button type="button" className="admin-btn admin-btn--primary" onClick={capture}>
+          <button
+            type="button"
+            className="admin-btn admin-btn--primary"
+            onClick={capture}
+            disabled={requireHumanLiveness && !livenessReady}
+          >
             {label}
           </button>
         )}

@@ -240,6 +240,7 @@ export const PERMISSION_MODULES = {
   HRMS_DESIGNATIONS: 'hrms_designations',
   HRMS_EMPLOYEE_TAGGING: 'hrms_employee_tagging',
   HRMS_SETTINGS: 'hrms_settings',
+  HRMS_MARK_ATTENDANCE: 'hrms_mark_attendance',
 };
 
 export const PERMISSION_MODULE_LIST = Object.values(PERMISSION_MODULES);
@@ -278,6 +279,7 @@ export const PERMISSION_LABELS = {
   hrms_designations: 'HRMS Designations',
   hrms_employee_tagging: 'HRMS Employee Tagging',
   hrms_settings: 'HRMS Settings',
+  hrms_mark_attendance: 'HRMS Mark Attendance',
 };
 
 export function emptyPermissions() {

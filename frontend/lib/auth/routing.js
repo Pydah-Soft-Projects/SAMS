@@ -50,6 +50,9 @@ export function hasAssignedEntryExitScope(user) {
 
 export function getPostLoginRoute(user) {
   if (!user) return '/login';
+  if (user.isHrmsTaggedUser || user.userType === 'hrms_tagged_employee') {
+    return '/hrms/mark-attendance';
+  }
 
   if (typeof window !== 'undefined') {
     const gateSession = getGateSession();

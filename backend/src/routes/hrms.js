@@ -6,9 +6,15 @@ import HrmsSubDepartment from '../models/HrmsSubDepartment.js';
 import HrmsDesignation from '../models/HrmsDesignation.js';
 import HrmsEmployeeTag from '../models/HrmsEmployeeTag.js';
 import HrmsApiSource from '../models/HrmsApiSource.js';
+import HrmsAttendanceLog from '../models/HrmsAttendanceLog.js';
 import { requireAnyPermission, requirePermission, userHasPermission } from '../middleware/auth.js';
+import { createMulter } from '../utils/storage.js';
+import { isObjectStorageEnabled, uploadPhoto } from '../services/objectStorage.js';
+import { haversineDistance } from '../services/geoLocationService.js';
+import { todayDateStringIst } from '../utils/istTime.js';
 import {
   fetchEmployeesFromSource,
+  fetchHrmsBiometricAndGroupData,
   findConfiguredHrmsEmployeeById,
   invalidateHrmsSourceCache,
   searchConfiguredHrmsEmployees,
@@ -732,15 +738,69 @@ router.get(
   })
 );
 
+router.get(
+  '/sub-departments/:id/qr',
+  requireAnyPermission(['hrms', 'hrms_sub_departments'], 'read'),
+  asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: 'Invalid sub-department ID' });
+    }
+    const subDept = await HrmsSubDepartment.findById(req.params.id)
+      .populate('departmentIds', 'name code isActive')
+      .populate('departmentId', 'name code isActive')
+      .lean();
+    if (!subDept) return res.status(404).json({ error: 'HRMS Sub-Department not found' });
+
+    const normalized = normalizeSubDepartment(subDept);
+    const hasGeo =
+      normalized.geoTag?.latitude !== null &&
+      normalized.geoTag?.latitude !== undefined &&
+      normalized.geoTag?.longitude !== null &&
+      normalized.geoTag?.longitude !== undefined;
+
+    const qrPayload = JSON.stringify({
+      type: 'hrms_sub_department',
+      subDepartmentId: String(normalized._id),
+      name: normalized.name,
+      code: normalized.code || '',
+      slug: normalized.slug,
+      departmentIds: normalized.departmentIds.map((d) => String(d._id || d)),
+      ...(hasGeo
+        ? {
+            geoTag: {
+              latitude: normalized.geoTag.latitude,
+              longitude: normalized.geoTag.longitude,
+              radius: normalized.geoTag.radius || 100,
+              address: normalized.geoTag.address || '',
+            },
+          }
+        : {}),
+    });
+
+    const qrDataUrl = await QRCode.toDataURL(qrPayload, {
+      width: 320,
+      margin: 2,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    });
+
+    res.json({ qrDataUrl, qrPayload, subDepartment: normalized });
+  })
+);
+
 router.post(
   '/sub-departments',
   requirePermission('hrms_sub_departments', 'write'),
   asyncHandler(async (req, res) => {
-    const { departmentIds, departmentId, name, code, headName, description, isActive, metadata } = req.body;
+    const { departmentIds, departmentId, name, code, headName, description, geoTag, isActive, metadata } = req.body;
 
     const resolvedDepts = await resolveDepartmentIdsInput(departmentIds, departmentId);
     if (resolvedDepts.error) {
       return res.status(resolvedDepts.status).json({ error: resolvedDepts.error });
+    }
+
+    const parsedGeo = parseGeoTagInput(geoTag);
+    if (parsedGeo.error) {
+      return res.status(parsedGeo.status).json({ error: parsedGeo.error });
     }
 
     if (!name?.trim()) {
@@ -767,6 +827,7 @@ router.post(
       slug,
       headName: headName ? String(headName).trim() : '',
       description: description ? String(description).trim() : '',
+      ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       metadata: metadata || {},
     });
@@ -791,11 +852,19 @@ router.put(
     const existing = await HrmsSubDepartment.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'HRMS Sub-Department not found' });
 
-    const { departmentIds, departmentId, name, code, headName, description, isActive, metadata } = req.body;
+    const { departmentIds, departmentId, name, code, headName, description, geoTag, isActive, metadata } = req.body;
 
     const resolvedDepts = await resolveDepartmentIdsInput(departmentIds, departmentId);
     if (resolvedDepts.error) {
       return res.status(resolvedDepts.status).json({ error: resolvedDepts.error });
+    }
+
+    let parsedGeo = { provided: false };
+    if (geoTag !== undefined) {
+      parsedGeo = parseGeoTagInput(geoTag);
+      if (parsedGeo.error) {
+        return res.status(parsedGeo.status).json({ error: parsedGeo.error });
+      }
     }
 
     const targetName = name !== undefined ? name.trim() : existing.name;
@@ -824,6 +893,7 @@ router.put(
       ...(code !== undefined && { code: String(code).trim().toUpperCase() }),
       ...(headName !== undefined && { headName: String(headName).trim() }),
       ...(description !== undefined && { description: String(description).trim() }),
+      ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       ...(isActive !== undefined && { isActive: Boolean(isActive) }),
       ...(metadata !== undefined && { metadata }),
     };
@@ -1522,6 +1592,600 @@ router.post(
       ok: true,
       employeeCount: employees.length,
       source: serializeSource(refreshed || source, true),
+    });
+  })
+);
+
+// ─── HRMS Mark Attendance (Department Geo-Tag + Mandatory Photo) ─────────────
+
+const uploadAttendancePhoto = createMulter(
+  'hrms-attendance',
+  (_req, file) => `hrms-att-${Date.now()}-${Math.round(Math.random() * 1e6)}${file.originalname?.match(/\.[a-z0-9]+$/i)?.[0] || '.jpg'}`
+);
+
+function resolveDepartmentGeoTarget(tag) {
+  const subGeo = tag?.subDepartmentId?.geoTag;
+  if (subGeo && Number.isFinite(subGeo.latitude) && Number.isFinite(subGeo.longitude)) {
+    return {
+      source: 'sub_department',
+      name: tag.subDepartmentId.name || 'Sub-Department',
+      latitude: subGeo.latitude,
+      longitude: subGeo.longitude,
+      radius: Number(subGeo.radius) || 100,
+      address: subGeo.address || '',
+    };
+  }
+  const deptGeo = tag?.departmentId?.geoTag;
+  if (deptGeo && Number.isFinite(deptGeo.latitude) && Number.isFinite(deptGeo.longitude)) {
+    return {
+      source: 'department',
+      name: tag.departmentId.name || 'Department',
+      latitude: deptGeo.latitude,
+      longitude: deptGeo.longitude,
+      radius: Number(deptGeo.radius) || 100,
+      address: deptGeo.address || '',
+    };
+  }
+  return null;
+}
+
+async function loadPopulatedTagForAttendance(req, tagIdOverride = '') {
+  const targetId = req.user?.isHrmsTaggedUser
+    ? req.user.hrmsTag?._id || req.user._id
+    : tagIdOverride;
+  if (!targetId || !mongoose.Types.ObjectId.isValid(targetId)) return null;
+
+  return HrmsEmployeeTag.findOne({ _id: targetId, isActive: true })
+    .select('+hrmsAuthToken')
+    .populate('sourceId', 'name url isActive')
+    .populate('departmentId', 'name code slug geoTag isActive')
+    .populate('subDepartmentId', 'name code slug geoTag isActive')
+    .populate('designationId', 'name code isActive')
+    .lean();
+}
+
+async function syncAutoOutStatusForToday(tagId, today) {
+  const now = new Date();
+  await HrmsAttendanceLog.updateMany(
+    {
+      hrmsTagId: tagId,
+      attendanceDate: today,
+      autoOut: true,
+      autoOutStatus: 'scheduled',
+      autoOutAt: { $lte: now },
+    },
+    { $set: { autoOutStatus: 'completed' } }
+  ).catch(() => {});
+}
+
+function stripSensitiveTagFields(tag) {
+  if (!tag) return null;
+  const { hrmsAuthToken, ...rest } = tag;
+  return rest;
+}
+
+router.get(
+  '/mark-attendance/context',
+  requireAnyPermission(['hrms_mark_attendance', 'hrms'], 'read'),
+  asyncHandler(async (req, res) => {
+    const today = todayDateStringIst();
+    const requestedTagId = String(req.query.tagId || '').trim();
+
+    if (req.user?.isHrmsTaggedUser) {
+      const tag = await loadPopulatedTagForAttendance(req);
+      if (!tag) {
+        return res.status(404).json({ error: 'Active employee tag not found' });
+      }
+      await syncAutoOutStatusForToday(tag._id, today);
+
+      const [geoTarget, todayLogs, biometricData] = await Promise.all([
+        Promise.resolve(resolveDepartmentGeoTarget(tag)),
+        HrmsAttendanceLog.find({
+          hrmsTagId: tag._id,
+          attendanceDate: today,
+        })
+          .sort({ markedAt: -1 })
+          .lean(),
+        fetchHrmsBiometricAndGroupData({ tag, date: today }),
+      ]);
+
+      return res.json({
+        attendanceDate: today,
+        isHrmsTaggedUser: true,
+        employeeTag: stripSensitiveTagFields(tag),
+        geoTarget,
+        todayLogs,
+        taggedEmployees: [],
+        ...biometricData,
+      });
+    }
+
+    const taggedEmployees = await HrmsEmployeeTag.find({ isActive: true })
+      .populate('departmentId', 'name code slug geoTag')
+      .populate('subDepartmentId', 'name code slug geoTag')
+      .populate('designationId', 'name code')
+      .sort({ displayName: 1 })
+      .lean();
+
+    const selectedTag = requestedTagId
+      ? await loadPopulatedTagForAttendance(req, requestedTagId)
+      : null;
+    if (selectedTag) {
+      await syncAutoOutStatusForToday(selectedTag._id, today);
+    }
+
+    const [geoTarget, todayLogs, biometricData] = selectedTag
+      ? await Promise.all([
+          Promise.resolve(resolveDepartmentGeoTarget(selectedTag)),
+          HrmsAttendanceLog.find({
+            hrmsTagId: selectedTag._id,
+            attendanceDate: today,
+          })
+            .sort({ markedAt: -1 })
+            .lean(),
+          fetchHrmsBiometricAndGroupData({ tag: selectedTag, date: today }),
+        ])
+      : [
+          null,
+          [],
+          {
+            employeeGroup: null,
+            biometricPunches: [],
+            firstIn: null,
+            lastOut: null,
+            availableShifts: [],
+            shiftSource: '',
+            autoCalculatedShift: null,
+          },
+        ];
+
+    return res.json({
+      attendanceDate: today,
+      isHrmsTaggedUser: false,
+      employeeTag: stripSensitiveTagFields(selectedTag),
+      geoTarget,
+      todayLogs,
+      taggedEmployees,
+      ...biometricData,
+    });
+  })
+);
+
+router.get(
+  '/mark-attendance/history',
+  requireAnyPermission(['hrms_mark_attendance', 'hrms'], 'read'),
+  asyncHandler(async (req, res) => {
+    const filter = {};
+    if (req.user?.isHrmsTaggedUser) {
+      filter.hrmsTagId = req.user.hrmsTag?._id || req.user._id;
+    } else if (req.query.tagId && mongoose.Types.ObjectId.isValid(req.query.tagId)) {
+      filter.hrmsTagId = req.query.tagId;
+    }
+    if (req.query.date) {
+      filter.attendanceDate = String(req.query.date).trim();
+    }
+
+    const logs = await HrmsAttendanceLog.find(filter)
+      .populate('departmentId', 'name code')
+      .populate('subDepartmentId', 'name code')
+      .populate('designationId', 'name code')
+      .sort({ markedAt: -1 })
+      .limit(50)
+      .lean();
+
+    res.json(logs);
+  })
+);
+
+router.post(
+  '/mark-attendance',
+  requireAnyPermission(['hrms_mark_attendance', 'hrms'], 'write'),
+  uploadAttendancePhoto.single('photo'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: 'A live photo is mandatory to mark attendance' });
+    }
+
+    const tag = await loadPopulatedTagForAttendance(req, req.body?.tagId);
+    if (!tag) {
+      return res.status(404).json({ error: 'Active tagged HRMS employee not found' });
+    }
+
+    const geoTarget = resolveDepartmentGeoTarget(tag);
+    if (!geoTarget) {
+      return res.status(400).json({
+        error: 'No geo-location is tagged to this employee’s department or sub-department. Please configure a geo-tag first.',
+      });
+    }
+
+    const latitude = Number(req.body?.latitude);
+    const longitude = Number(req.body?.longitude);
+    const accuracyRaw = req.body?.accuracy;
+    const accuracy =
+      accuracyRaw !== undefined && accuracyRaw !== null && String(accuracyRaw).trim() !== ''
+        ? Number(accuracyRaw)
+        : null;
+
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      return res.status(400).json({ error: 'Valid GPS latitude and longitude are required to mark attendance' });
+    }
+
+    const distanceMeters = Math.round(
+      haversineDistance(latitude, longitude, geoTarget.latitude, geoTarget.longitude)
+    );
+    if (distanceMeters > geoTarget.radius) {
+      return res.status(403).json({
+        error: `You are outside the "${geoTarget.name}" geo-fence (${distanceMeters}m away; allowed radius ${geoTarget.radius}m).`,
+        distanceMeters,
+        allowedRadius: geoTarget.radius,
+        targetName: geoTarget.name,
+      });
+    }
+
+    let photoPath = '';
+    if (isObjectStorageEnabled() && req.file.buffer) {
+      const ext = req.file.originalname?.match(/\.[a-z0-9]+$/i)?.[0] || '.jpg';
+      const filename = `hrms-att-${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+      const uploaded = await uploadPhoto(req.file.buffer, 'hrms-attendance', filename, req.file.mimetype);
+      photoPath = typeof uploaded === 'string' ? uploaded : uploaded?.url || uploaded?.key || '';
+    } else if (req.file.filename) {
+      photoPath = `/uploads/hrms-attendance/${req.file.filename}`;
+    }
+
+    if (!photoPath) {
+      return res.status(500).json({ error: 'Failed to store attendance photo' });
+    }
+
+    const today = todayDateStringIst();
+    const lastLogToday = await HrmsAttendanceLog.findOne({
+      hrmsTagId: tag._id,
+      attendanceDate: today,
+    })
+      .sort({ markedAt: -1 })
+      .lean();
+
+    const requestedAction = req.body?.action;
+    const action =
+      requestedAction === 'check_in' || requestedAction === 'check_out'
+        ? requestedAction
+        : lastLogToday?.action === 'check_in'
+          ? 'check_out'
+          : 'check_in';
+
+    let scannedSubDepartmentId = req.body?.scannedSubDepartmentId
+      ? String(req.body.scannedSubDepartmentId).trim()
+      : '';
+    if (!scannedSubDepartmentId && req.body?.qrPayload) {
+      try {
+        const parsedQr = JSON.parse(String(req.body.qrPayload));
+        if (parsedQr?.type === 'hrms_sub_department' && parsedQr?.subDepartmentId) {
+          scannedSubDepartmentId = String(parsedQr.subDepartmentId).trim();
+        }
+      } catch {
+        // invalid JSON handled below
+      }
+    }
+
+    const assignedSubDeptId = tag.subDepartmentId?._id ? String(tag.subDepartmentId._id) : '';
+    let qrVerified = false;
+    if (action === 'check_in') {
+      if (!scannedSubDepartmentId) {
+        return res.status(400).json({
+          error: 'Sub-Department QR scan is mandatory before marking initial entry.',
+        });
+      }
+      if (assignedSubDeptId && scannedSubDepartmentId !== assignedSubDeptId) {
+        return res.status(403).json({
+          error: `Scanned QR does not match your assigned Sub-Department (${tag.subDepartmentId?.name || 'assigned sub-department'}).`,
+        });
+      }
+      qrVerified = true;
+    } else if (scannedSubDepartmentId && (!assignedSubDeptId || scannedSubDepartmentId === assignedSubDeptId)) {
+      qrVerified = true;
+    }
+
+    const biometricData = await fetchHrmsBiometricAndGroupData({ tag, date: today });
+    const autoShift = biometricData.autoCalculatedShift;
+    const isInitialScan = !lastLogToday && action === 'check_in';
+    const autoOutAt = isInitialScan
+      ? autoShift?.autoOutAt || new Date(Date.now() + (autoShift?.durationHours || 8) * 3600 * 1000)
+      : null;
+
+    const log = await HrmsAttendanceLog.create({
+      hrmsTagId: tag._id,
+      hrmsEmployeeId: tag.hrmsEmployeeId,
+      employeeId: tag.employeeId || '',
+      displayName: tag.displayName,
+      departmentId: tag.departmentId?._id || null,
+      subDepartmentId: tag.subDepartmentId?._id || null,
+      designationId: tag.designationId?._id || null,
+      attendanceDate: today,
+      action,
+      markedAt: new Date(),
+      photoPath,
+      geo: {
+        latitude,
+        longitude,
+        accuracy: Number.isFinite(accuracy) ? accuracy : null,
+        distanceMeters,
+        targetSource: geoTarget.source,
+        targetName: geoTarget.name,
+        targetLatitude: geoTarget.latitude,
+        targetLongitude: geoTarget.longitude,
+        targetRadiusMeters: geoTarget.radius,
+      },
+      employeeGroupName: biometricData.employeeGroup?.name || tag.employeeGroupName || '',
+      shift: autoShift
+        ? {
+            name: autoShift.name,
+            startTime: autoShift.startTime,
+            endTime: autoShift.endTime,
+            durationHours: autoShift.durationHours,
+            source: autoShift.source,
+          }
+        : undefined,
+      biometricSummary: {
+        firstIn: biometricData.firstIn ? new Date(biometricData.firstIn) : null,
+        lastOut: biometricData.lastOut ? new Date(biometricData.lastOut) : null,
+        punchCount: biometricData.biometricPunches?.length || 0,
+      },
+      autoOut: isInitialScan,
+      autoOutAt,
+      autoOutStatus: isInitialScan ? 'scheduled' : 'none',
+      qrVerified,
+      humanLivenessVerified: req.body?.humanLivenessVerified === 'true',
+      scannedSubDepartmentId:
+        qrVerified && mongoose.Types.ObjectId.isValid(scannedSubDepartmentId)
+          ? scannedSubDepartmentId
+          : null,
+      notes: req.body?.notes ? String(req.body.notes).trim() : '',
+      markedByUserId: req.user?._id || null,
+      ipAddress: req.ip || '',
+      userAgent: req.get('user-agent') || '',
+    });
+
+    const populated = await HrmsAttendanceLog.findById(log._id)
+      .populate('departmentId', 'name code')
+      .populate('subDepartmentId', 'name code')
+      .populate('designationId', 'name code')
+      .lean();
+
+    res.status(201).json({
+      log: populated,
+      distanceMeters,
+      allowedRadius: geoTarget.radius,
+      targetName: geoTarget.name,
+      autoOut: isInitialScan,
+      autoOutAt,
+      autoCalculatedShift: autoShift,
+      employeeGroup: biometricData.employeeGroup,
+    });
+  })
+);
+
+// ─── HRMS Sub-Department Threshold & Attendance Reports ──────────────────────
+
+router.get(
+  '/reports/attendance',
+  requireAnyPermission(['hrms', 'hrms_mark_attendance', 'reports'], 'read'),
+  asyncHandler(async (req, res) => {
+    const date = String(req.query.date || todayDateStringIst()).trim();
+    const departmentIdFilter = String(req.query.departmentId || '').trim();
+    const subDepartmentIdFilter = String(req.query.subDepartmentId || '').trim();
+    const search = String(req.query.search || '').trim().toLowerCase();
+
+    const subFilter = { isActive: true };
+    if (departmentIdFilter && mongoose.Types.ObjectId.isValid(departmentIdFilter)) {
+      subFilter.$or = [
+        { departmentIds: departmentIdFilter },
+        { departmentId: departmentIdFilter },
+      ];
+    }
+    if (subDepartmentIdFilter && mongoose.Types.ObjectId.isValid(subDepartmentIdFilter)) {
+      subFilter._id = subDepartmentIdFilter;
+    }
+
+    const tagFilter = { isActive: true };
+    if (departmentIdFilter && mongoose.Types.ObjectId.isValid(departmentIdFilter)) {
+      tagFilter.departmentId = departmentIdFilter;
+    }
+    if (subDepartmentIdFilter && mongoose.Types.ObjectId.isValid(subDepartmentIdFilter)) {
+      tagFilter.subDepartmentId = subDepartmentIdFilter;
+    }
+
+    const [departments, subDepartments, designations, tags, logs, activeSources] = await Promise.all([
+      HrmsDepartment.find({ isActive: true }).select('name code').sort({ name: 1 }).lean(),
+      HrmsSubDepartment.find(subFilter)
+        .populate('departmentIds', 'name code')
+        .populate('departmentId', 'name code')
+        .sort({ name: 1 })
+        .lean(),
+      HrmsDesignation.find({ isActive: true }).lean(),
+      HrmsEmployeeTag.find(tagFilter)
+        .populate('departmentId', 'name code')
+        .populate('subDepartmentId', 'name code')
+        .populate('designationId', 'name code requiredManpower')
+        .sort({ displayName: 1 })
+        .lean(),
+      HrmsAttendanceLog.find({ attendanceDate: date }).sort({ markedAt: -1 }).lean(),
+      HrmsApiSource.find({ isActive: true }).lean(),
+    ]);
+
+    // Fetch live thumb IN/OUTs from configured HRMS API sources (for the requested date)
+    const publicEmpMap = new Map();
+    await Promise.allSettled(
+      activeSources.map(async (src) => {
+        const list = await fetchEmployeesFromSource(src, { bypassCache: true });
+        for (const emp of list) {
+          if (emp._id) publicEmpMap.set(`${src._id}:${emp._id}`, emp);
+          if (emp.employeeId) publicEmpMap.set(`${src._id}:${emp.employeeId}`, emp);
+          if (emp.employeeId && !publicEmpMap.has(`emp:${emp.employeeId}`)) {
+            publicEmpMap.set(`emp:${emp.employeeId}`, emp);
+          }
+        }
+      })
+    );
+
+    // Calculate configured threshold (requiredManpower) per sub-department
+    const thresholdBySub = new Map();
+    for (const d of designations) {
+      if (Array.isArray(d.subDepartmentMappings) && d.subDepartmentMappings.length > 0) {
+        for (const m of d.subDepartmentMappings) {
+          if (!m?.subDepartmentId) continue;
+          const k = String(m.subDepartmentId);
+          thresholdBySub.set(k, (thresholdBySub.get(k) || 0) + (Number(m.requiredManpower) || 0));
+        }
+      } else {
+        const subIds =
+          Array.isArray(d.subDepartmentIds) && d.subDepartmentIds.length > 0
+            ? d.subDepartmentIds
+            : d.subDepartmentId
+              ? [d.subDepartmentId]
+              : [];
+        for (const sid of subIds) {
+          const k = String(sid);
+          thresholdBySub.set(k, (thresholdBySub.get(k) || 0) + (Number(d.requiredManpower) || 0));
+        }
+      }
+    }
+
+    // Group today's attendance logs by hrmsTagId
+    const logsByTag = new Map();
+    for (const log of logs) {
+      const k = String(log.hrmsTagId);
+      if (!logsByTag.has(k)) logsByTag.set(k, []);
+      logsByTag.get(k).push(log);
+    }
+
+    const employeeRows = [];
+    const subStatsMap = new Map();
+
+    for (const sub of subDepartments) {
+      const sid = String(sub._id);
+      const norm = normalizeSubDepartment(sub);
+      subStatsMap.set(sid, {
+        _id: sid,
+        name: norm.name,
+        code: norm.code || '',
+        departmentName: norm.departmentIds.map((d) => d?.name).filter(Boolean).join(', ') || '—',
+        configuredThreshold: thresholdBySub.get(sid) || 0,
+        taggedCount: 0,
+        markedPunchesCount: 0,
+        withActiveQrEntryCount: 0,
+        withoutQrEntryCount: 0,
+        thumbLogsCount: 0,
+      });
+    }
+
+    for (const tag of tags) {
+      const tagId = String(tag._id);
+      const tagLogs = logsByTag.get(tagId) || [];
+      const checkInLog = tagLogs.find((l) => l.action === 'check_in') || null;
+      const latestLog = tagLogs[0] || null;
+
+      const hasMarkedPunch = tagLogs.length > 0;
+      const hasActiveQrEntry = Boolean(
+        tagLogs.some((l) => l.action === 'check_in' && l.qrVerified)
+      );
+
+      const srcKey = tag.sourceId ? String(tag.sourceId) : '';
+      const publicEmp =
+        (srcKey && publicEmpMap.get(`${srcKey}:${tag.hrmsEmployeeId}`)) ||
+        (srcKey && tag.employeeId && publicEmpMap.get(`${srcKey}:${tag.employeeId}`)) ||
+        (tag.employeeId && publicEmpMap.get(`emp:${tag.employeeId}`)) ||
+        null;
+
+      const matchesDate =
+        publicEmp &&
+        (!publicEmp.attendanceDate || publicEmp.attendanceDate === date);
+      const bioShifts = matchesDate && Array.isArray(publicEmp.biometricShifts)
+        ? publicEmp.biometricShifts
+        : [];
+      const thumbInTime = matchesDate
+        ? publicEmp.inTime || bioShifts[0]?.inTime || null
+        : null;
+      const thumbOutTime = matchesDate
+        ? publicEmp.outTime || bioShifts[bioShifts.length - 1]?.outTime || null
+        : null;
+      const thumbStatus = matchesDate
+        ? publicEmp.attendanceStatus || (thumbInTime ? 'IN' : null)
+        : null;
+      const thumbShiftName = bioShifts[0]?.shiftName || '';
+      const hasThumbLog = Boolean(thumbInTime || thumbOutTime);
+
+      const sid = tag.subDepartmentId?._id ? String(tag.subDepartmentId._id) : '';
+      if (sid && subStatsMap.has(sid)) {
+        const s = subStatsMap.get(sid);
+        s.taggedCount += 1;
+        if (hasMarkedPunch) s.markedPunchesCount += 1;
+        if (hasActiveQrEntry) s.withActiveQrEntryCount += 1;
+        else s.withoutQrEntryCount += 1;
+        if (hasThumbLog) s.thumbLogsCount += 1;
+      }
+
+      if (search) {
+        const hay = `${tag.displayName} ${tag.employeeId} ${tag.departmentId?.name || ''} ${tag.subDepartmentId?.name || ''} ${tag.designationId?.name || ''} ${tag.employeeGroupName || ''}`.toLowerCase();
+        if (!hay.includes(search)) continue;
+      }
+
+      employeeRows.push({
+        _id: tagId,
+        displayName: tag.displayName,
+        employeeId: tag.employeeId || tag.hrmsEmployeeId,
+        departmentName: tag.departmentId?.name || '—',
+        subDepartmentId: sid,
+        subDepartmentName: tag.subDepartmentId?.name || '—',
+        designationName: tag.designationId?.name || '—',
+        employeeGroupName: tag.employeeGroupName || '',
+        hasMarkedPunch,
+        hasActiveQrEntry,
+        latestAction: latestLog?.action || null,
+        entryTime: checkInLog?.markedAt || latestLog?.markedAt || null,
+        photoPath: checkInLog?.photoPath || latestLog?.photoPath || '',
+        distanceMeters: checkInLog?.geo?.distanceMeters ?? latestLog?.geo?.distanceMeters ?? null,
+        shiftName: checkInLog?.shift?.name || latestLog?.shift?.name || '',
+        calculatedHours: checkInLog?.shift?.durationHours ?? latestLog?.shift?.durationHours ?? null,
+        autoOut: Boolean(checkInLog?.autoOut),
+        autoOutStatus: checkInLog?.autoOutStatus || 'none',
+        autoOutAt: checkInLog?.autoOutAt || null,
+        hasThumbLog,
+        thumbInTime,
+        thumbOutTime,
+        thumbStatus,
+        thumbShiftName,
+      });
+    }
+
+    const subDepartmentSummary = Array.from(subStatsMap.values());
+    const totals = subDepartmentSummary.reduce(
+      (acc, s) => {
+        acc.configuredThreshold += s.configuredThreshold;
+        acc.taggedCount += s.taggedCount;
+        acc.markedPunchesCount += s.markedPunchesCount;
+        acc.withActiveQrEntryCount += s.withActiveQrEntryCount;
+        acc.withoutQrEntryCount += s.withoutQrEntryCount;
+        acc.thumbLogsCount += s.thumbLogsCount;
+        return acc;
+      },
+      {
+        configuredThreshold: 0,
+        taggedCount: 0,
+        markedPunchesCount: 0,
+        withActiveQrEntryCount: 0,
+        withoutQrEntryCount: 0,
+        thumbLogsCount: 0,
+      }
+    );
+
+    res.json({
+      date,
+      totals,
+      subDepartmentSummary,
+      employees: employeeRows,
+      filters: {
+        departments,
+        subDepartments: subDepartments.map((s) => ({ _id: s._id, name: s.name, code: s.code })),
+      },
     });
   })
 );

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -13,9 +13,9 @@ import { useAuth } from '@/components/AuthProvider';
 import SearchableSelect from '@/components/SearchableSelect';
 import AttendanceHistoryExportModal from '@/components/AttendanceHistoryExportModal';
 
-/* ═══════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    UTILITIES
-════════════════════════════════════════════════════════════════ */
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 
 function PortalWrapper({ children }) {
   const [mounted, setMounted] = useState(false);
@@ -102,7 +102,7 @@ function ConfirmActionDialog({
   );
 }
 
-/** Print helper — Daily / History print professional PDFs directly; others use browser print */
+/** Print helper â€” Daily / History print professional PDFs directly; others use browser print */
 function printReportCenterFallback() {
   document.body.classList.add('report-printing');
   let pageStyle = document.getElementById('report-print-page-style');
@@ -148,7 +148,7 @@ function collectSelectionColumns(people = []) {
 /** Read a person's selected value for a given select-field label */
 function selectionValueFor(person, label) {
   const sel = (person?.selections || []).find((s) => s.label === label);
-  return sel && sel.value ? sel.value : '—';
+  return sel && sel.value ? sel.value : 'â€”';
 }
 
 /** Distinct, sorted values chosen for a given select-field label across a set of people */
@@ -214,17 +214,17 @@ function SortHeader({ label, columnKey, activeKey, dir, onSort, className = '' }
     >
       <span className="rc-th-sortable__label">{label}</span>
       <span className="rc-th-sortable__arrow" aria-hidden="true">
-        {active ? (dir === 'asc' ? '▲' : '▼') : '↕'}
+        {active ? (dir === 'asc' ? 'â–²' : 'â–¼') : 'â†•'}
       </span>
     </th>
   );
 }
 
 function calcDuration(entryAt, exitAt) {
-  if (!entryAt) return '—';
+  if (!entryAt) return 'â€”';
   const end = exitAt ? new Date(exitAt) : new Date();
   const ms = end - new Date(entryAt);
-  if (ms < 0) return '—';
+  if (ms < 0) return 'â€”';
   const h = Math.floor(ms / 3600000);
   const m = Math.floor((ms % 3600000) / 60000);
   if (h > 0) return `${h}h ${m}m`;
@@ -232,9 +232,9 @@ function calcDuration(entryAt, exitAt) {
 }
 
 function formatTime(value) {
-  if (!value) return '—';
+  if (!value) return 'â€”';
   const d = new Date(value);
-  if (isNaN(d)) return '—';
+  if (isNaN(d)) return 'â€”';
   return d.toLocaleTimeString('en-US', {
     timeZone: 'Asia/Kolkata',
     hour: '2-digit',
@@ -250,7 +250,7 @@ function istDateOf(value) {
   return todayDateStringIst(d);
 }
 
-/** IST hour of day (0–23) for a timestamp, or null when invalid. */
+/** IST hour of day (0â€“23) for a timestamp, or null when invalid. */
 function istHourOf(value) {
   if (!value) return null;
   const d = new Date(value);
@@ -274,7 +274,7 @@ function matchesDayNightPeriod(gateEntryAt, period) {
   return true;
 }
 
-/** Compact date like "Jul 26" (IST) — shown under overnight exit times. */
+/** Compact date like "Jul 26" (IST) â€” shown under overnight exit times. */
 function formatShortDate(value) {
   if (!value) return '';
   const d = new Date(value);
@@ -292,7 +292,7 @@ function formatShortDate(value) {
  * event's IST calendar day differs from the work-date, show that date under it.
  */
 function TimeWithOptionalDate({ at, workDate, className = '' }) {
-  if (!at) return '—';
+  if (!at) return 'â€”';
   const eventDate = istDateOf(at);
   const showDate = Boolean(workDate && eventDate && eventDate !== workDate);
   return (
@@ -330,9 +330,9 @@ function useNow() {
   return now;
 }
 
-/* ═══════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    SMALL SHARED UI
-════════════════════════════════════════════════════════════════ */
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 
 function Avatar({ url, name, size = 36 }) {
   const [err, setErr] = useState(false);
@@ -383,10 +383,10 @@ function EmptyState({ icon, title, desc }) {
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    MINI SPARKLINE
-════════════════════════════════════════════════════════════════ */
-function Sparkline({ data = [], color = '#2563EB' }) {
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function Sparkline({ data = [], color = '#059669' }) {
   if (!data || data.length < 2) return null;
   const max = Math.max(...data, 1);
   const w = 64, h = 24;
@@ -402,9 +402,9 @@ function Sparkline({ data = [], color = '#2563EB' }) {
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    SUMMARY CARDS
-════════════════════════════════════════════════════════════════ */
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 function SummaryCard({ icon, label, value, trend, trendUp, sparkData, color = 'primary', loading }) {
   return (
     <div className={`rc-summary-card rc-summary-card--${color}`}>
@@ -412,7 +412,7 @@ function SummaryCard({ icon, label, value, trend, trendUp, sparkData, color = 'p
         <div className={`rc-summary-card__icon rc-summary-card__icon--${color}`}>{icon}</div>
         {trend != null && (
           <span className={`rc-summary-card__trend ${trendUp ? 'rc-trend--up' : 'rc-trend--down'}`}>
-            {trendUp ? '↑' : '↓'} {trend}%
+            {trendUp ? 'â†‘' : 'â†“'} {trend}%
           </span>
         )}
       </div>
@@ -421,21 +421,21 @@ function SummaryCard({ icon, label, value, trend, trendUp, sparkData, color = 'p
       </div>
       <div className="rc-summary-card__label">{label}</div>
       <div className="rc-summary-card__spark">
-        <Sparkline data={sparkData} color={color === 'success' ? '#10B981' : color === 'danger' ? '#EF4444' : color === 'warning' ? '#F59E0B' : '#2563EB'} />
+        <Sparkline data={sparkData} color={color === 'success' ? '#10B981' : color === 'danger' ? '#EF4444' : color === 'warning' ? '#F59E0B' : '#059669'} />
       </div>
     </div>
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    TIMELINE COMPONENT
-════════════════════════════════════════════════════════════════ */
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 function entryLocationTitle(entry) {
   const parts = [];
   if (entry.gateName) parts.push(`Gate: ${entry.gateName}`);
   if (entry.departmentName) parts.push(`Department: ${entry.departmentName}`);
   if (entry.divisionName) parts.push(`Division: ${entry.divisionName}`);
-  return parts.join(' · ') || entry.label || '';
+  return parts.join(' Â· ') || entry.label || '';
 }
 
 function timelineEventTitle(entry) {
@@ -445,7 +445,7 @@ function timelineEventTitle(entry) {
   if (entry?.scanType === 'activity') return (entry?.label || '').trim() || 'Activity detected';
   const label = (entry?.label || '').trim();
   if (!label) return 'Access event';
-  return label.replace(/\s*[—–-]\s*(Entry|Exit|Check-in|Check-out|In|Out)\s*$/i, '').trim() || label;
+  return label.replace(/\s*[â€”â€“-]\s*(Entry|Exit|Check-in|Check-out|In|Out)\s*$/i, '').trim() || label;
 }
 
 function scanByWhomLabel(entry) {
@@ -592,7 +592,7 @@ function ScanDetailLightbox({ entry, workDate = '', onClose }) {
   if (title) detailRows.push({ label: isDept ? 'Department' : isGate ? 'Gate' : 'Location', value: title });
   if (entry.divisionName) detailRows.push({ label: 'Division / Unit', value: entry.divisionName });
   const byWhom = scanByWhomLabel(entry);
-  detailRows.push({ label: 'By Whom', value: byWhom || '—' });
+  detailRows.push({ label: 'By Whom', value: byWhom || 'â€”' });
   if (isDept && entry.departmentName && entry.departmentName !== title) {
     detailRows.push({ label: 'Department', value: entry.departmentName });
   }
@@ -636,10 +636,10 @@ function ScanDetailLightbox({ entry, workDate = '', onClose }) {
           </div>
           <div className="rc-scan-lightbox__datetime">
             <time className="rc-scan-lightbox__date-line" dateTime={at || undefined}>
-              {at ? formatDate(at) : '—'}
+              {at ? formatDate(at) : 'â€”'}
             </time>
             <time className="rc-scan-lightbox__time-line" dateTime={at || undefined}>
-              {at ? formatTime(at) : '—'}
+              {at ? formatTime(at) : 'â€”'}
             </time>
             {workDate && istDateOf(at) && istDateOf(at) !== workDate && (
               <p className="rc-scan-lightbox__date-note">
@@ -720,7 +720,7 @@ function TimelineEvent({ entry, isLast, showPhoto = true, onOpen }) {
                 )}
               </div>
               <time className="rc-timeline__time" dateTime={time || undefined}>
-                {time ? formatTime(time) : '—'}
+                {time ? formatTime(time) : 'â€”'}
               </time>
             </div>
             <p className="rc-timeline__label">{timelineEventTitle(entry)}</p>
@@ -758,7 +758,7 @@ function isGateEntryScan(entry) {
 
 /** Clear label for last activity / track steps */
 function scanActivityLabel(entry) {
-  if (!entry) return '—';
+  if (!entry) return 'â€”';
   if (entry.scanType === 'activity') return entry.inActivity ? 'Seen (in)' : 'Seen';
   if (isDeptScan(entry)) return isExitScan(entry) ? 'Dept Out' : 'Dept In';
   return isExitScan(entry) ? 'Gate Out' : 'Gate In';
@@ -787,7 +787,7 @@ function PeriodTrackNode({ entry, workDate, role, isEndpoint, onOpen }) {
     >
       <ScanPhoto
         url={entry.photoUrl}
-        label={`${role} photo — click for details`}
+        label={`${role} photo â€” click for details`}
         className={`rc-day-track__photo-img ${isEndpoint ? 'rc-day-track__photo' : 'rc-day-track__step-photo'} ${isEntry ? 'rc-day-track__photo-img--entry' : 'rc-day-track__photo-img--exit'
           }`}
         size={isEndpoint ? 'md' : 'sm'}
@@ -848,7 +848,7 @@ function PeriodDayTrack({ entries, workDate = '' }) {
           })}
         </div>
         {sorted.length > 1 && !checkedOut && (
-          <p className="rc-day-track__status-hint">Still inside · no gate out yet</p>
+          <p className="rc-day-track__status-hint">Still inside Â· no gate out yet</p>
         )}
       </div>
       {detailEntry && (
@@ -922,7 +922,7 @@ function AttendanceStatusEditPopup({ registrationId, day, onClose, onSaved }) {
         <div className="rc-dialog__body rc-status-popup__body">
           <p className="rc-status-popup__current">
             Current: <strong>{day.label || day.code}</strong>
-            {day.overridden && <span className="rc-status-popup__manual"> · Manual</span>}
+            {day.overridden && <span className="rc-status-popup__manual"> Â· Manual</span>}
           </p>
 
           <fieldset className="rc-status-popup__options">
@@ -956,7 +956,7 @@ function AttendanceStatusEditPopup({ registrationId, day, onClose, onSaved }) {
             className="rc-status-popup__note"
             rows={3}
             maxLength={500}
-            placeholder="Reason for changing this day’s status…"
+            placeholder="Reason for changing this dayâ€™s statusâ€¦"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             disabled={saving}
@@ -970,7 +970,7 @@ function AttendanceStatusEditPopup({ registrationId, day, onClose, onSaved }) {
             Cancel
           </button>
           <button type="button" className="btn-primary" onClick={handleSave} disabled={saving}>
-            {saving ? 'Saving…' : 'Save Status'}
+            {saving ? 'Savingâ€¦' : 'Save Status'}
           </button>
         </div>
       </div>
@@ -982,9 +982,9 @@ function AttendanceStatusEditor({ day, canEdit, onEdit }) {
   const locked = Boolean(day?.payLocked);
   const codeClass = statusCodeClass(day.code, day.status);
   const badgeTitle = locked
-    ? 'Pay locked — attendance cannot be changed'
+    ? 'Pay locked â€” attendance cannot be changed'
     : day.overridden
-      ? `Manually set${day.overrideBy ? ` by ${day.overrideBy}` : ''}${day.overrideNote ? ` — ${day.overrideNote}` : ''}`
+      ? `Manually set${day.overrideBy ? ` by ${day.overrideBy}` : ''}${day.overrideNote ? ` â€” ${day.overrideNote}` : ''}`
       : (day.label || day.code);
 
   return (
@@ -994,7 +994,7 @@ function AttendanceStatusEditor({ day, canEdit, onEdit }) {
         title={badgeTitle}
       >
         {day.code}
-        {day.overridden && <span className="rc-status-edit__flag" aria-hidden>•</span>}
+        {day.overridden && <span className="rc-status-edit__flag" aria-hidden>â€¢</span>}
       </span>
       {canEdit && (
         <button
@@ -1002,7 +1002,7 @@ function AttendanceStatusEditor({ day, canEdit, onEdit }) {
           className="rc-status-edit__btn"
           onClick={() => onEdit?.(day)}
           disabled={locked}
-          title={locked ? 'Pay locked — attendance cannot be changed' : 'Edit status'}
+          title={locked ? 'Pay locked â€” attendance cannot be changed' : 'Edit status'}
           aria-label={locked ? `Pay locked for ${day.date}` : `Edit attendance status for ${day.date}`}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1055,8 +1055,8 @@ function PeriodDaySessionsTable({
                 : day.lastActivityType === 'exit'
                   ? 'Gate Out'
                   : 'Gate In';
-              const hoursLabel = formatCellHours(day.activityHours) || '—';
-              const breakLabel = formatCellHours(day.breakHours) || '—';
+              const hoursLabel = formatCellHours(day.activityHours) || 'â€”';
+              const breakLabel = formatCellHours(day.breakHours) || 'â€”';
               const earned = dayEarnedAmount(day, rate);
               const shiftWindow =
                 day.shiftTotalHours != null
@@ -1075,7 +1075,7 @@ function PeriodDaySessionsTable({
                             <span className={day.noGateOut ? 'rc-period-sessions-table__date-text rc-period-sessions-table__date-text--no-gate-out' : ''}>
                               {formatDate(day.date)}
                             </span>
-                            <span className="rc-period-sessions-table__date-next"> – {formatDate(nextIstDateStr(day.date))}</span>
+                            <span className="rc-period-sessions-table__date-next"> â€“ {formatDate(nextIstDateStr(day.date))}</span>
                           </span>
                         ) : (
                           <span className={day.noGateOut ? 'rc-period-sessions-table__date-text rc-period-sessions-table__date-text--no-gate-out' : ''}>
@@ -1109,7 +1109,7 @@ function PeriodDaySessionsTable({
                           )}
                         </span>
                       ) : (
-                        '—'
+                        'â€”'
                       )}
                     </td>
                     <td className="rc-period-sessions-table__hours">{hoursLabel}</td>
@@ -1127,18 +1127,18 @@ function PeriodDaySessionsTable({
                                   const toLabel = istDateOf(b.to) !== day.date
                                     ? `${formatTime(b.to)} (${formatShortDate(b.to)})`
                                     : formatTime(b.to);
-                                  return `${fromLabel}–${toLabel}`;
+                                  return `${fromLabel}â€“${toLabel}`;
                                 })
                                 .join(', ')}
                             </span>
                           )}
                         </span>
                       ) : (
-                        '—'
+                        'â€”'
                       )}
                     </td>
                     <td className="rc-period-sessions-table__amount">
-                      {earned != null ? formatCurrency(earned) : '—'}
+                      {earned != null ? formatCurrency(earned) : 'â€”'}
                     </td>
                     <td className="rc-period-sessions-table__count">
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1191,9 +1191,9 @@ function PeriodDaySessionsTable({
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
    PERSON DETAIL DIALOG (centered modal)
-════════════════════════════════════════════════════════════════ */
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 function DownloadIcon() {
   return (
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -1224,7 +1224,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
   const dayPassLabel = isDayPassToday
     ? 'Today Day Pass'
     : singleDayDate
-      ? `Day Pass · ${formatDate(singleDayDate)}`
+      ? `Day Pass Â· ${formatDate(singleDayDate)}`
       : 'Day Pass';
   const [activeInnerTab, setActiveInnerTab] = useState(hasDateRange ? 'history' : 'today');
   const [exporting, setExporting] = useState('');
@@ -1278,7 +1278,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
       .catch((e) => {
         if (!cancelled) {
           setDayPass(null);
-          // 404 = no pass yet — not a hard error for the dialog
+          // 404 = no pass yet â€” not a hard error for the dialog
           if (e?.status !== 404) setDayPassError(e.message || 'Failed to load day pass');
         }
       })
@@ -1338,7 +1338,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
   const paymentSummary = data?.attendanceRange?.payment;
   const entriesByDateMap = Object.fromEntries(entriesByDate.map((g) => [g.date, g.entries]));
   // Include Present/Partial days AND any day that has scans / check-in activity
-  // (previously Absent-with-scans were hidden → false "No activity in selected period").
+  // (previously Absent-with-scans were hidden â†’ false "No activity in selected period").
   const periodDays = (data?.attendanceRange?.days || []).filter((day) => {
     if (day.status === 'blank') return false;
     const scanCount = entriesByDateMap[day.date]?.length || 0;
@@ -1357,7 +1357,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
     return hasActivity;
   });
   const rangeLabel = hasDateRange
-    ? `${formatDate(dateFrom)} — ${formatDate(dateTo)}`
+    ? `${formatDate(dateFrom)} â€” ${formatDate(dateTo)}`
     : null;
 
   const exportOptions = { dateFrom, dateTo };
@@ -1485,7 +1485,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
         <div className="rc-dialog__header">
           <div className="rc-dialog__header-info">
             <div>
-              <h2 className="rc-dialog__title">{loading ? 'Loading…' : 'Access Report'}</h2>
+              <h2 className="rc-dialog__title">{loading ? 'Loadingâ€¦' : 'Access Report'}</h2>
               {rangeLabel && <p className="rc-dialog__subtitle">{rangeLabel}</p>}
             </div>
           </div>
@@ -1498,7 +1498,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
 
         {/* Body */}
         <div className="rc-dialog__body">
-          {loading && <div className="rc-center-load"><Spinner size={32} /><span>Loading report…</span></div>}
+          {loading && <div className="rc-center-load"><Spinner size={32} /><span>Loading reportâ€¦</span></div>}
           {error && <p className="error-msg">{error}</p>}
           {!loading && !error && data && (
             <>
@@ -1507,7 +1507,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                 <div className="rc-person-profile__left">
                   <Avatar url={details.holderPhotoUrl} name={details.holderName} size={72} />
                   <div>
-                    <h3 className="rc-person-profile__name">{details.holderName || '—'}</h3>
+                    <h3 className="rc-person-profile__name">{details.holderName || 'â€”'}</h3>
                     <p className="rc-person-profile__role">{details.roleName}</p>
                     <code className="rc-person-profile__code">{details.registrationCode}</code>
                     {!hasDateRange && (
@@ -1543,7 +1543,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                       </div>
                       <div className="rc-person-profile__stat">
                         <span className="rc-person-profile__stat-label">Scans in Period</span>
-                        <span className="rc-person-profile__stat-value">{details.totalScans ?? '—'}</span>
+                        <span className="rc-person-profile__stat-value">{details.totalScans ?? 'â€”'}</span>
                       </div>
                       <div className="rc-person-profile__stat">
                         <span className="rc-person-profile__stat-label">Last Activity</span>
@@ -1563,7 +1563,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                               <span className="rc-person-profile__stat-value">
                                 {details.shiftTotalHours != null
                                   ? `${formatDurationHours(details.shiftTotalHours)}h`
-                                  : formatShiftWindow(details.shiftStartTime, details.shiftEndTime) || '—'}
+                                  : formatShiftWindow(details.shiftStartTime, details.shiftEndTime) || 'â€”'}
                               </span>
                             </div>
                           )}
@@ -1596,7 +1596,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                     <>
                       <div className="rc-person-profile__stat">
                         <span className="rc-person-profile__stat-label">Total Scans</span>
-                        <span className="rc-person-profile__stat-value">{details.totalScans ?? '—'}</span>
+                        <span className="rc-person-profile__stat-value">{details.totalScans ?? 'â€”'}</span>
                       </div>
                       <div className="rc-person-profile__stat">
                         <span className="rc-person-profile__stat-label">In Time</span>
@@ -1632,7 +1632,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                               : formatShiftWindow(
                                 details.shiftStartTime || session?.shiftStartTime,
                                 details.shiftEndTime || session?.shiftEndTime
-                              ) || '—'}
+                              ) || 'â€”'}
                           </span>
                         </div>
                       )}
@@ -1738,22 +1738,22 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                     { label: 'Registered', value: formatDateTime(details.registeredAt) },
                     { label: 'Last Scan', value: formatDateTime(details.lastScanAt) },
                     { label: 'Total Scans', value: details.totalScans },
-                    { label: 'Divisions Visited', value: (details.divisionsVisited || []).join(', ') || '—' },
-                    { label: 'Shift', value: details.shiftName || '—' },
+                    { label: 'Divisions Visited', value: (details.divisionsVisited || []).join(', ') || 'â€”' },
+                    { label: 'Shift', value: details.shiftName || 'â€”' },
                     {
                       label: 'Working Hours',
                       value:
                         details.shiftTotalHours != null
                           ? `${formatDurationHours(details.shiftTotalHours)}h`
-                          : formatShiftWindow(details.shiftStartTime, details.shiftEndTime) || '—',
+                          : formatShiftWindow(details.shiftStartTime, details.shiftEndTime) || 'â€”',
                     },
-                    { label: 'Pay Frequency', value: details.payFrequencyLabel || '—' },
-                    { label: 'Gender', value: details.genderLabel || '—' },
-                    { label: 'Pay Amount (per day)', value: details.payAmount != null ? formatCurrency(details.payAmount) : '—' },
+                    { label: 'Pay Frequency', value: details.payFrequencyLabel || 'â€”' },
+                    { label: 'Gender', value: details.genderLabel || 'â€”' },
+                    { label: 'Pay Amount (per day)', value: details.payAmount != null ? formatCurrency(details.payAmount) : 'â€”' },
                   ].map(row => (
                     <div key={row.label} className="rc-detail-row">
                       <span className="rc-detail-row__label">{row.label}</span>
-                      <span className="rc-detail-row__value">{row.value || '—'}</span>
+                      <span className="rc-detail-row__value">{row.value || 'â€”'}</span>
                     </div>
                   ))}
                   {(details.details || []).map(d => (
@@ -1768,7 +1768,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
               {activeInnerTab === 'paySlips' && (
                 <div>
                   {paySlipHistoryLoading ? (
-                    <div className="rc-center-load"><Spinner size={28} /><span>Loading pay slip history…</span></div>
+                    <div className="rc-center-load"><Spinner size={28} /><span>Loading pay slip historyâ€¦</span></div>
                   ) : paySlipHistory.length === 0 ? (
                     <EmptyState
                       icon={<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>}
@@ -1832,7 +1832,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
           <p className="success-msg" style={{ margin: '0 1.5rem' }}>
             {lockedDayCount} day{lockedDayCount === 1 ? '' : 's'} already locked from earlier pay slips
             {overlappingLockedSlips.length > 0
-              ? ` (${overlappingLockedSlips.map((slip) => `${formatDate(slip.fromDate)} – ${formatDate(slip.toDate)}`).join(', ')})`
+              ? ` (${overlappingLockedSlips.map((slip) => `${formatDate(slip.fromDate)} â€“ ${formatDate(slip.toDate)}`).join(', ')})`
               : ''}. Generate will pay only the remaining unlocked days.
           </p>
         )}
@@ -1856,7 +1856,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                     <rect x="3" y="4" width="18" height="16" rx="2" />
                     <path d="M7 8h10M7 12h6" />
                   </svg>
-                  <span>{dayPassLoading ? 'Loading…' : dayPassLabel}</span>
+                  <span>{dayPassLoading ? 'Loadingâ€¦' : dayPassLabel}</span>
                 </button>
               )}
               <button
@@ -1866,7 +1866,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                 disabled={Boolean(exporting)}
               >
                 <DownloadIcon />
-                <span>{exporting === 'excel' ? 'Exporting…' : 'Download Excel'}</span>
+                <span>{exporting === 'excel' ? 'Exportingâ€¦' : 'Download Excel'}</span>
               </button>
               <button
                 type="button"
@@ -1881,7 +1881,7 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                   <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
                   <rect x="6" y="14" width="12" height="8" />
                 </svg>
-                <span>{exporting === 'pdf' ? 'Preparing…' : 'Print'}</span>
+                <span>{exporting === 'pdf' ? 'Preparingâ€¦' : 'Print'}</span>
               </button>
               {canManagePayroll && hasDateRange && (
                 <button
@@ -1896,9 +1896,9 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
                   </svg>
                   <span>
                     {generatingPaySlip
-                      ? 'Generating…'
+                      ? 'Generatingâ€¦'
                       : paySlipStatusLoading
-                        ? 'Checking Pay Slip…'
+                        ? 'Checking Pay Slipâ€¦'
                         : paySlipAlreadyGenerated
                           ? 'Pay Slip Generated'
                           : paySlipPartiallyLocked
@@ -1926,9 +1926,9 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
               <div>
                 <h3 className="rc-day-pass-modal__title">{dayPassLabel}</h3>
                 <p className="rc-day-pass-modal__sub">
-                  {details.holderName || '—'}
-                  {details.registrationCode ? ` · ${details.registrationCode}` : ''}
-                  {singleDayDate ? ` · ${formatDate(singleDayDate)}` : ''}
+                  {details.holderName || 'â€”'}
+                  {details.registrationCode ? ` Â· ${details.registrationCode}` : ''}
+                  {singleDayDate ? ` Â· ${formatDate(singleDayDate)}` : ''}
                 </p>
               </div>
               <button
@@ -1973,9 +1973,9 @@ function PersonDetailDialog({ registrationId, dateFrom, dateTo, divisionId, onCl
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   TAB 1 — TODAY'S ACTIVITY
-════════════════════════════════════════════════════════════════ */
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   TAB 1 â€” TODAY'S ACTIVITY
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 
 /** Short-lived in-memory cache so tab remounts / revisits skip a full reload. */
 const REPORT_VIEW_CACHE_TTL_MS = 90_000;
@@ -2043,7 +2043,7 @@ function TodayActivityTab({
     dataRef.current = data;
   }, [data]);
 
-  const periodLabel = `${formatDate(effectiveFrom)} — ${formatDate(effectiveTo)}`;
+  const periodLabel = `${formatDate(effectiveFrom)} â€” ${formatDate(effectiveTo)}`;
   const isToday = activityDate === todayDateStringIst();
   const dayLabel = isToday ? 'Today' : formatDate(activityDate);
 
@@ -2174,7 +2174,7 @@ function TodayActivityTab({
       return undefined;
     }
 
-    // Already loaded for this exact scope — show instantly on tab switch
+    // Already loaded for this exact scope â€” show instantly on tab switch
     if (dataRef.current && dataRef.current.__cacheKey === scopedKey) {
       setLoading(false);
     } else if (cached) {
@@ -2413,7 +2413,7 @@ function TodayActivityTab({
   const hierarchyStats = useMemo(() => {
     if (isEmployeeDrill && drilledUnit) {
       return {
-        scopeLabel: `${drilledDepartment?.departmentName || 'Department'} · ${drilledUnit.divisionName}`,
+        scopeLabel: `${drilledDepartment?.departmentName || 'Department'} Â· ${drilledUnit.divisionName}`,
         departmentCount: 1,
         departmentSub: drilledDepartment?.departmentName,
         unitCount: 1,
@@ -2542,7 +2542,7 @@ function TodayActivityTab({
           <ActivityDatePicker
             value={activityDate}
             onChange={onDateChange}
-            displayLabel={isToday ? `Today · ${formatDate(activityDate)}` : formatDate(activityDate)}
+            displayLabel={isToday ? `Today Â· ${formatDate(activityDate)}` : formatDate(activityDate)}
             className="rc-activity-date--filter"
           />
           <select
@@ -2565,7 +2565,7 @@ function TodayActivityTab({
             <svg className="rc-search-wrap__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
-            <input type="search" className="rc-search-input" placeholder="Search name, code, role…"
+            <input type="search" className="rc-search-input" placeholder="Search name, code, roleâ€¦"
               value={search} onChange={e => setSearch(e.target.value)} aria-label="Search" />
           </div>
           {(divisionRequired || divisions.length > 0) && (
@@ -2600,7 +2600,7 @@ function TodayActivityTab({
                   const selected = departments.find(d => d.name === name);
                   setDepartmentFilter(selected?._id || 'all');
                 }}
-                placeholder={loadingDepartments ? 'Loading…' : 'All Departments'}
+                placeholder={loadingDepartments ? 'Loadingâ€¦' : 'All Departments'}
                 emptyValue=""
                 className="rc-select"
                 disabled={loadingDepartments}
@@ -2644,7 +2644,7 @@ function TodayActivityTab({
                     options={options}
                     value={val}
                     onChange={(newVal) => setSelectionFilters(prev => ({ ...prev, [label]: newVal }))}
-                    placeholder={`All · ${label}`}
+                    placeholder={`All Â· ${label}`}
                   />
                 </div>
               );
@@ -2658,7 +2658,7 @@ function TodayActivityTab({
                 onChange={e => setSelectionFilters(prev => ({ ...prev, [label]: e.target.value }))}
                 aria-label={`Filter by ${label}`}
               >
-                <option value="all">All · {label}</option>
+                <option value="all">All Â· {label}</option>
                 {options.map(v => (
                   <option key={v} value={v}>{v}</option>
                 ))}
@@ -2669,10 +2669,10 @@ function TodayActivityTab({
         {dayNightFilter !== 'all' && (
           <div className="rc-filters-bar__right">
             {dayNightFilter === 'day' && (
-              <span className="rc-filter-pill rc-filter-pill--muted">Day · before 6 PM</span>
+              <span className="rc-filter-pill rc-filter-pill--muted">Day Â· before 6 PM</span>
             )}
             {dayNightFilter === 'night' && (
-              <span className="rc-filter-pill rc-filter-pill--muted">Night · 6 PM onwards</span>
+              <span className="rc-filter-pill rc-filter-pill--muted">Night Â· 6 PM onwards</span>
             )}
           </div>
         )}
@@ -2748,7 +2748,7 @@ function TodayActivityTab({
               backLabel="Back to department stats"
             />
             <div className="rc-table-meta" style={{ marginBottom: '0.75rem' }}>
-              {drilledDepartment?.departmentName} · {drilledUnit?.divisionName} · {employeeRows.length} employee{employeeRows.length === 1 ? '' : 's'}
+              {drilledDepartment?.departmentName} Â· {drilledUnit?.divisionName} Â· {employeeRows.length} employee{employeeRows.length === 1 ? '' : 's'}
             </div>
             <DepartmentActivityPeopleList
               rows={employeeWindow.visibleItems.map(p => ({
@@ -2789,7 +2789,7 @@ function TodayActivityTab({
               backLabel="Back to division stats"
             />
             <div className="rc-table-meta" style={{ marginBottom: '0.75rem' }}>
-              {drilledDivisionOnly?.divisionName} · {divisionOnlyEmployeeRows.length} employee{divisionOnlyEmployeeRows.length === 1 ? '' : 's'}
+              {drilledDivisionOnly?.divisionName} Â· {divisionOnlyEmployeeRows.length} employee{divisionOnlyEmployeeRows.length === 1 ? '' : 's'}
             </div>
             <DepartmentActivityPeopleList
               rows={divisionOnlyEmployeeWindow.visibleItems.map(p => ({
@@ -2870,18 +2870,18 @@ function TodayActivityTab({
                       <span className="rc-table__name">{person.displayName || 'Unnamed'}</span>
                     </div>
                   </td>
-                  <td><span className="rc-table__muted">{person.roleName || '—'}</span></td>
+                  <td><span className="rc-table__muted">{person.roleName || 'â€”'}</span></td>
                   {selectionColumns.map(label => (
                     <td key={`sel-${person.registrationId}-${label}`} className="rc-table__muted">{selectionValueFor(person, label)}</td>
                   ))}
-                  <td className="rc-table__muted">{person.payFrequencyLabel || '—'}</td>
+                  <td className="rc-table__muted">{person.payFrequencyLabel || 'â€”'}</td>
                   <td><code className="rc-table__code">{person.registrationCode}</code></td>
                   <td className="rc-table__time">
                     {person.gateEntryAt
                       ? formatTime(person.gateEntryAt)
                       : person.activitySeenToday
                         ? <span className="rc-table__muted" title="Activity monitor sighting">{formatTime(person.lastActivitySeenAt)}</span>
-                        : '—'}
+                        : 'â€”'}
                   </td>
                   <td className="rc-table__time">
                     {reportExitAt(person) ? (
@@ -2893,11 +2893,11 @@ function TodayActivityTab({
                           </span>
                         )}
                       </span>
-                    ) : person.divisionInside ? <span className="rc-badge-live">Active</span> : '—'}
+                    ) : person.divisionInside ? <span className="rc-badge-live">Active</span> : 'â€”'}
                   </td>
                   <td className="rc-table__time">{calcDuration(person.gateEntryAt, reportExitAt(person) || (person.divisionInside && isToday ? new Date() : null))}</td>
                   <td><StatusBadge inside={person.divisionInside} hadActivity={person.hadActivityToday} hadGateActivity={person.hadGateActivity} activitySeen={person.activitySeenToday} /></td>
-                  <td>{person.shiftName ? <span className="badge badge-info">{person.shiftName}</span> : <span className="rc-table__muted">—</span>}</td>
+                  <td>{person.shiftName ? <span className="badge badge-info">{person.shiftName}</span> : <span className="rc-table__muted">â€”</span>}</td>
                   <td>
                     <button className="rc-table__view-btn" onClick={e => { e.stopPropagation(); openPerson(person.registrationId); }}>
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
@@ -2972,7 +2972,7 @@ function personMatchesDeptDivisionScope(person, drillDepartmentId, drillDivision
     && personMatchesDivisionScope(person, drillDivisionId);
 }
 
-/** Client-side windowing for large people lists — does not change stats/counts. */
+/** Client-side windowing for large people lists â€” does not change stats/counts. */
 function useInfiniteWindow(items, pageSize = ACTIVITY_PEOPLE_PAGE_SIZE, resetKey = '') {
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const loaderRef = useRef(null);
@@ -3008,7 +3008,7 @@ function useInfiniteWindow(items, pageSize = ACTIVITY_PEOPLE_PAGE_SIZE, resetKey
   return { visibleItems, hasMore, loaderRef, visibleCount, totalCount: itemsLength };
 }
 
-function InfiniteScrollSentinel({ loaderRef, hasMore, label = 'Loading more…' }) {
+function InfiniteScrollSentinel({ loaderRef, hasMore, label = 'Loading moreâ€¦' }) {
   if (!hasMore) return null;
   return (
     <div ref={loaderRef} className="rc-infinite-sentinel" aria-hidden={false}>
@@ -3032,7 +3032,7 @@ function compareHierarchyHighToLow(a, b) {
   );
 }
 
-/** Flat department + division rows, departments and units sorted high → low by activity. */
+/** Flat department + division rows, departments and units sorted high â†’ low by activity. */
 function buildDepartmentDivisionActivityRows(people = [], departmentCatalog = [], { includeEmpty = true } = {}) {
   const deptMap = new Map();
 
@@ -3089,7 +3089,7 @@ function buildDepartmentDivisionActivityRows(people = [], departmentCatalog = []
         departmentId: dept.departmentId,
         departmentName: dept.departmentName,
         divisionId: null,
-        divisionName: '—',
+        divisionName: 'â€”',
         people: [],
         ...activityGroupStats([]),
       }];
@@ -3287,7 +3287,7 @@ function DepartmentActivityPersonExit({ person, activityDate, isToday }) {
   if (person.currentlyIn) {
     return <span className="rc-badge-live">In</span>;
   }
-  return '—';
+  return 'â€”';
 }
 
 function DepartmentActivityPersonMobileCard({
@@ -3323,14 +3323,14 @@ function DepartmentActivityPersonMobileCard({
           <div className="rc-dept-person-card__name-wrap">
             <span className="rc-dept-person-card__name">{person.displayName || 'Unnamed'}</span>
             <span className="rc-dept-person-card__meta">
-              {person.roleName || '—'}
-              {' · '}
+              {person.roleName || 'â€”'}
+              {' Â· '}
               <code className="rc-table__code">{person.registrationCode}</code>
             </span>
             {(showDivision || showDepartment) && (
               <span className="rc-dept-person-card__location">
                 {showDepartment && person.departmentName ? person.departmentName : null}
-                {showDepartment && showDivision && person.departmentName && person.divisionName ? ' · ' : null}
+                {showDepartment && showDivision && person.departmentName && person.divisionName ? ' Â· ' : null}
                 {showDivision && person.divisionName ? person.divisionName : null}
               </span>
             )}
@@ -3342,7 +3342,7 @@ function DepartmentActivityPersonMobileCard({
       <div className="rc-dept-person-card__metrics">
         <div className="rc-dept-person-card__metric">
           <span className="rc-dept-person-card__metric-label">Entry</span>
-          <span className="rc-dept-person-card__metric-value">{person.entryAt ? formatTime(person.entryAt) : '—'}</span>
+          <span className="rc-dept-person-card__metric-value">{person.entryAt ? formatTime(person.entryAt) : 'â€”'}</span>
         </div>
         <div className="rc-dept-person-card__metric">
           <span className="rc-dept-person-card__metric-label">Exit</span>
@@ -3414,15 +3414,15 @@ function DepartmentActivityPeopleList({
           <span className="rc-table__name">{person.displayName || 'Unnamed'}</span>
         </div>
       </td>
-      <td><span className="rc-table__muted">{person.roleName || '—'}</span></td>
+      <td><span className="rc-table__muted">{person.roleName || 'â€”'}</span></td>
       <td><code className="rc-table__code">{person.registrationCode}</code></td>
       {showDivision && (
-        <td><span className="rc-table__muted">{person.divisionName || '—'}</span></td>
+        <td><span className="rc-table__muted">{person.divisionName || 'â€”'}</span></td>
       )}
       {showDepartment && (
-        <td><span className="rc-table__muted">{person.departmentName || '—'}</span></td>
+        <td><span className="rc-table__muted">{person.departmentName || 'â€”'}</span></td>
       )}
-      <td className="rc-table__time">{person.entryAt ? formatTime(person.entryAt) : '—'}</td>
+      <td className="rc-table__time">{person.entryAt ? formatTime(person.entryAt) : 'â€”'}</td>
       <td className="rc-table__time">
         <DepartmentActivityPersonExit person={person} activityDate={activityDate} isToday={isToday} />
       </td>
@@ -3435,7 +3435,7 @@ function DepartmentActivityPeopleList({
       <td>
         <DepartmentActivityPersonStatus person={person} />
       </td>
-      <td className="rc-table__muted">{person.remark || '—'}</td>
+      <td className="rc-table__muted">{person.remark || 'â€”'}</td>
       <td>
         <button
           className="rc-table__view-btn"
@@ -3597,15 +3597,15 @@ function DepartmentActivityStatsMobileCard({
         <span className="rc-dept-stats-card__stat-item">
           Entered <strong className="rc-dept-stats-card__stat-val">{row.enteredCount}</strong>
         </span>
-        <span className="rc-dept-stats-card__stat-sep">•</span>
+        <span className="rc-dept-stats-card__stat-sep">â€¢</span>
         <span className="rc-dept-stats-card__stat-item">
           In <strong className="rc-dept-stats-card__stat-val rc-dept-stats-card__stat-val--in">{row.inCount}</strong>
         </span>
-        <span className="rc-dept-stats-card__stat-sep">•</span>
+        <span className="rc-dept-stats-card__stat-sep">â€¢</span>
         <span className="rc-dept-stats-card__stat-item">
           Exited <strong className="rc-dept-stats-card__stat-val">{row.exitCount}</strong>
         </span>
-        <span className="rc-dept-stats-card__stat-sep">•</span>
+        <span className="rc-dept-stats-card__stat-sep">â€¢</span>
         <span className="rc-dept-stats-card__stat-item">
           Total <strong className="rc-dept-stats-card__stat-val">{row.total}</strong>
         </span>
@@ -3648,7 +3648,7 @@ function DepartmentDivisionActivityMobileList({ rows, onSelectRow }) {
                   onSelect={onSelectRow}
                   showDepartment={false}
                   compact
-                  ariaLabel={`View employees in ${group.departmentName} · ${row.divisionName}`}
+                  ariaLabel={`View employees in ${group.departmentName} Â· ${row.divisionName}`}
                 />
               ))}
             </div>
@@ -3802,7 +3802,7 @@ function DepartmentDivisionActivityTable({ rows, onSelectRow, emptyTitle, emptyD
                 onClick={handleActivate}
                 tabIndex={row.isClickable ? 0 : -1}
                 role={row.isClickable ? 'button' : undefined}
-                aria-label={row.isClickable ? `View employees in ${row.departmentName} · ${row.divisionName}` : undefined}
+                aria-label={row.isClickable ? `View employees in ${row.departmentName} Â· ${row.divisionName}` : undefined}
                 onKeyDown={(e) => {
                   if (!row.isClickable) return;
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -3880,8 +3880,8 @@ function DepartmentActivityBreadcrumb({ items }) {
 }
 
 /**
- * Department Activity — loads all department check-ins by default (All Status),
- * with optional division/department filters. Drill down: departments → units → employees.
+ * Department Activity â€” loads all department check-ins by default (All Status),
+ * with optional division/department filters. Drill down: departments â†’ units â†’ employees.
  */
 function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isActive = true }) {
   const { user } = useAuth();
@@ -3922,7 +3922,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
 
   const isToday = activityDate === todayDateStringIst();
   const dayLabel = isToday ? 'Today' : formatDate(activityDate);
-  const periodLabel = `${formatDate(effectiveFrom)} — ${formatDate(effectiveTo)}`;
+  const periodLabel = `${formatDate(effectiveFrom)} â€” ${formatDate(effectiveTo)}`;
   const peopleReady = Boolean(data && !data._statsOnly && !peopleLoading);
   const PEOPLE_FETCH_LIMIT = ACTIVITY_PEOPLE_PAGE_SIZE;
 
@@ -4412,7 +4412,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
   const hierarchyStats = useMemo(() => {
     if (isEmployeeDrill && drilledUnit) {
       return {
-        scopeLabel: `${drilledDepartment?.departmentName || 'Department'} · ${drilledUnit.divisionName}`,
+        scopeLabel: `${drilledDepartment?.departmentName || 'Department'} Â· ${drilledUnit.divisionName}`,
         departmentCount: 1,
         departmentSub: drilledDepartment?.departmentName,
         unitCount: 1,
@@ -4507,7 +4507,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
 
   return (
     <div>
-      {/* Mobile toolbar — search + filter toggle + refresh */}
+      {/* Mobile toolbar â€” search + filter toggle + refresh */}
       <div className="hide-on-desktop rc-mobile-toolbar" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem', alignItems: 'center' }}>
         <div className="rc-search-wrap" style={{ flex: 1, minWidth: 0 }}>
           <svg className="rc-search-wrap__icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -4553,7 +4553,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
             <ActivityDatePicker
               value={activityDate}
               onChange={onDateChange}
-              displayLabel={isToday ? `Today · ${formatDate(activityDate)}` : formatDate(activityDate)}
+              displayLabel={isToday ? `Today Â· ${formatDate(activityDate)}` : formatDate(activityDate)}
               className="rc-activity-date--filter"
             />
           </div>
@@ -4571,7 +4571,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
               <input
                 type="search"
                 className="rc-search-input"
-                placeholder="Search name, code, role…"
+                placeholder="Search name, code, roleâ€¦"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 aria-label="Search"
@@ -4607,7 +4607,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
                 const selected = departments.find((d) => d.name === name);
                 setDepartmentFilter(selected?._id || 'all');
               }}
-              placeholder={loadingDepartments ? 'Loading…' : 'All Departments'}
+              placeholder={loadingDepartments ? 'Loadingâ€¦' : 'All Departments'}
               emptyValue=""
               className="rc-select"
               disabled={loadingDepartments}
@@ -4637,7 +4637,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
                     options={options}
                     value={val}
                     onChange={(newVal) => setSelectionFilters((prev) => ({ ...prev, [label]: newVal }))}
-                    placeholder={`All · ${label}`}
+                    placeholder={`All Â· ${label}`}
                   />
                 </div>
               );
@@ -4651,7 +4651,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
                   onChange={(e) => setSelectionFilters((prev) => ({ ...prev, [label]: e.target.value }))}
                   aria-label={`Filter by ${label}`}
                 >
-                  <option value="all">All · {label}</option>
+                  <option value="all">All Â· {label}</option>
                   {options.map((v) => (
                     <option key={v} value={v}>{v}</option>
                   ))}
@@ -4728,7 +4728,7 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
 
       {peopleLoading && data?._statsOnly && (
         <p className="rc-table-meta rc-dept-people-loading">
-          Stats loaded — loading employee details…
+          Stats loaded â€” loading employee detailsâ€¦
         </p>
       )}
 
@@ -4760,9 +4760,9 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
               />
               <div className="rc-table-meta">
                 {drilledDivisionOnly?.divisionName || 'Division'}
-                {' · '}
+                {' Â· '}
                 {divisionOnlyEmployeeRows.length} employee{divisionOnlyEmployeeRows.length === 1 ? '' : 's'}
-                {' · '}
+                {' Â· '}
                 Gate entry only (no department check-in)
               </div>
               <DepartmentActivityPeopleList
@@ -4825,9 +4825,9 @@ function DepartmentActivityTab({ onViewPerson, selectedDate, onDateChange, isAct
             />
             <div className="rc-table-meta">
               {drilledDepartment?.departmentName || 'Department'}
-              {' · '}
+              {' Â· '}
               {drilledUnit?.divisionName || 'Unit'}
-              {' · '}
+              {' Â· '}
               {employeeRows.length} employee{employeeRows.length === 1 ? '' : 's'}
             </div>
             <DepartmentActivityPeopleList
@@ -4915,7 +4915,7 @@ function ActivityDatePicker({ value, onChange, className = '', displayLabel }) {
         type="button"
         className="rc-activity-date__btn"
         onClick={openCalendar}
-        title="Change activity date — click to open calendar"
+        title="Change activity date â€” click to open calendar"
         aria-label="Change activity date"
       >
         <svg className="rc-activity-date__icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -5013,7 +5013,7 @@ function currentIsoWeekValue() {
 function formatWeekLabel(weekValue) {
   const { dateFrom, dateTo } = getWeekRange(weekValue);
   if (!dateFrom || !dateTo) return '';
-  return `${formatDate(dateFrom)} — ${formatDate(dateTo)}`;
+  return `${formatDate(dateFrom)} â€” ${formatDate(dateTo)}`;
 }
 
 function shiftWeek(weekValue, delta) {
@@ -5098,7 +5098,7 @@ function formatCellHours(hours) {
 
 /**
  * Returns the next calendar date string (YYYY-MM-DD) for an overnight shift row.
- * Used to display "7/19 – 7/20" in the Date column when a shift crosses midnight.
+ * Used to display "7/19 â€“ 7/20" in the Date column when a shift crosses midnight.
  */
 function nextIstDateStr(dateStr) {
   const base = new Date(`${dateStr}T12:00:00+05:30`);
@@ -5112,7 +5112,7 @@ function nextIstDateStr(dateStr) {
 }
 
 /**
- * True when the shift's endTime is on the next calendar day (e.g. 11 PM – 3 AM).
+ * True when the shift's endTime is on the next calendar day (e.g. 11 PM â€“ 3 AM).
  */
 function isOvernightDay(day) {
   if (!day?.shiftStartTime || !day?.shiftEndTime) return false;
@@ -5237,7 +5237,7 @@ function AttendanceCell({ day, onSelect }) {
 function AttendanceDayDialog({ employee, day, onClose }) {
   if (!employee || !day) return null;
 
-  const statusLabel = day.label || day.code || '—';
+  const statusLabel = day.label || day.code || 'â€”';
   const lastActivityLabel = day.lastActivityType === 'exit' ? 'Exit' : 'Entry';
   const hasPresence = day.status === 'P' || day.status === 'HD' || day.status === 'FH' || day.status === 'SH' || day.status === 'PT';
   const halfSideLabel =
@@ -5255,13 +5255,13 @@ function AttendanceDayDialog({ employee, day, onClose }) {
     earned == null
       ? null
       : day.status === 'P'
-        ? `Full day × ${formatCurrency(dayRate)}`
+        ? `Full day Ã— ${formatCurrency(dayRate)}`
         : day.status === 'HD' || day.status === 'FH' || day.status === 'SH'
-          ? `Half day × ${formatCurrency(dayRate)}`
+          ? `Half day Ã— ${formatCurrency(dayRate)}`
           : day.activityHours != null &&
             day.shiftTotalHours != null &&
             day.shiftTotalHours > 0
-            ? `${day.activityHours}h / ${day.shiftTotalHours}h × ${formatCurrency(dayRate)}`
+            ? `${day.activityHours}h / ${day.shiftTotalHours}h Ã— ${formatCurrency(dayRate)}`
             : null;
 
   return (
@@ -5271,10 +5271,10 @@ function AttendanceDayDialog({ employee, day, onClose }) {
           <div className="rc-dialog__header-info">
             <Avatar url={employee.photoUrl} name={employee.displayName} size={44} />
             <div>
-              <h2 className="rc-dialog__title">{employee.displayName || '—'}</h2>
+              <h2 className="rc-dialog__title">{employee.displayName || 'â€”'}</h2>
               <p className="rc-dialog__subtitle">
-                {formatDate(day.date)} · {statusLabel}
-                {day.payLocked ? ' · Pay locked' : ''}
+                {formatDate(day.date)} Â· {statusLabel}
+                {day.payLocked ? ' Â· Pay locked' : ''}
               </p>
             </div>
           </div>
@@ -5300,7 +5300,7 @@ function AttendanceDayDialog({ employee, day, onClose }) {
             </div>
             {day.noGateOut && (
               <div className="rc-att-day-detail__no-gate-out-alert">
-                <span className="rc-att-day-detail__no-gate-out-icon">⚠️</span>
+                <span className="rc-att-day-detail__no-gate-out-icon">âš ï¸</span>
                 <div>
                   <strong>No Gate Out Scan Recorded</strong>
                   <p>
@@ -5340,7 +5340,7 @@ function AttendanceDayDialog({ employee, day, onClose }) {
                       {Array.isArray(day.breaks) && day.breaks.length > 0 && (
                         <span className="rc-att-day-detail__label" style={{ display: 'block', marginTop: '0.25rem', fontWeight: 400 }}>
                           {day.breaks
-                            .map((b) => `${formatTime(b.from)} – ${formatTime(b.to)}`)
+                            .map((b) => `${formatTime(b.from)} â€“ ${formatTime(b.to)}`)
                             .join(', ')}
                         </span>
                       )}
@@ -5377,7 +5377,7 @@ function AttendanceDayDialog({ employee, day, onClose }) {
                   <div className="rc-att-day-detail__item">
                     <span className="rc-att-day-detail__label">Shift Timing</span>
                     <span className="rc-att-day-detail__value">
-                      {formatShiftWindow(day.shiftStartTime, day.shiftEndTime) || '—'}
+                      {formatShiftWindow(day.shiftStartTime, day.shiftEndTime) || 'â€”'}
                     </span>
                   </div>
                 )}
@@ -5385,7 +5385,7 @@ function AttendanceDayDialog({ employee, day, onClose }) {
                   <div className="rc-att-day-detail__item">
                     <span className="rc-att-day-detail__label">Min Hours (Half / Full)</span>
                     <span className="rc-att-day-detail__value">
-                      {day.halfDayMinHours ?? '—'} / {day.fullDayMinHours ?? '—'}
+                      {day.halfDayMinHours ?? 'â€”'} / {day.fullDayMinHours ?? 'â€”'}
                     </span>
                   </div>
                 )}
@@ -5481,9 +5481,9 @@ function AttendanceAbstractTable({
                   </div>
                 </div>
               </td>
-              <td data-label="Role"><span className="rc-table__muted">{emp.roleName || '—'}</span></td>
+              <td data-label="Role"><span className="rc-table__muted">{emp.roleName || 'â€”'}</span></td>
               <td data-label="PIN / ID" className="hide-on-mobile"><code className="rc-table__code">{emp.registrationCode}</code></td>
-              <td data-label="Phone" className="rc-table__muted">{emp.displayPhone || '—'}</td>
+              <td data-label="Phone" className="rc-table__muted">{emp.displayPhone || 'â€”'}</td>
               {selectionColumns.map(label => (
                 <td key={`abs-sel-${emp.registrationId}-${label}`} className="rc-table__muted" data-label={label}>{selectionValueFor(emp, label)}</td>
               ))}
@@ -5491,11 +5491,11 @@ function AttendanceAbstractTable({
               <td data-label="Present Days" className="rc-att-abstract-table__num rc-att-abstract-table__num--present">{emp.summary.present}</td>
               <td data-label="Partial Days" className="rc-att-abstract-table__num">{emp.summary.halfDay ?? 0}</td>
               <td data-label="Absent Days" className="rc-att-abstract-table__num rc-att-abstract-table__num--absent">{emp.summary.absent}</td>
-              <td data-label="Pay Frequency" className="rc-table__muted">{emp.payFrequencyLabel || '—'}</td>
-              <td data-label="Pay Amount" className="rc-att-abstract-table__num">{emp.payAmount != null ? formatCurrency(emp.payAmount) : '—'}</td>
-              <td data-label="Payment Days" className="rc-att-abstract-table__num">{emp.payment?.paymentDays ?? '—'}</td>
+              <td data-label="Pay Frequency" className="rc-table__muted">{emp.payFrequencyLabel || 'â€”'}</td>
+              <td data-label="Pay Amount" className="rc-att-abstract-table__num">{emp.payAmount != null ? formatCurrency(emp.payAmount) : 'â€”'}</td>
+              <td data-label="Payment Days" className="rc-att-abstract-table__num">{emp.payment?.paymentDays ?? 'â€”'}</td>
               <td data-label="Calculated Amount" className="rc-att-abstract-table__num rc-att-abstract-table__num--pay">
-                {emp.payment ? formatCurrency(emp.payment.totalAmount) : '—'}
+                {emp.payment ? formatCurrency(emp.payment.totalAmount) : 'â€”'}
                 {emp.lockedDayCount > 0 && emp.unlockedPayment != null && (
                   <div className="rc-table__muted">Remaining {formatCurrency(emp.unlockedPayment.totalAmount)}</div>
                 )}
@@ -5508,9 +5508,9 @@ function AttendanceAbstractTable({
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   TAB 2 — ATTENDANCE HISTORY
-════════════════════════════════════════════════════════════════ */
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   TAB 2 â€” ATTENDANCE HISTORY
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
   const { user, can } = useAuth();
   const searchParams = useSearchParams();
@@ -5830,7 +5830,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
         const payLabel =
           meta.totalPayroll != null
             ? formatCurrency(meta.totalPayroll)
-            : '—';
+            : 'â€”';
         setSuccess(
           `Recalculated ${meta.employeeCount ?? 0} people using current shift rules` +
           ` (${meta.shiftsApplied ?? 0} shifts, ${meta.passesUpdated ?? 0} day passes updated).` +
@@ -5966,7 +5966,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
             <select value={rangeMode} onChange={e => handleRangeModeChange(e.target.value)} disabled={busy}>
               <option value="week">Weekly</option>
               <option value="month">Monthly</option>
-              <option value="custom">From – To</option>
+              <option value="custom">From â€“ To</option>
             </select>
           </div>
 
@@ -6021,7 +6021,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
                 id="att-history-search-desktop"
                 type="search"
                 className="rc-search-input"
-                placeholder="Search name, code, role…"
+                placeholder="Search name, code, roleâ€¦"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 disabled={recalculating || printing}
@@ -6124,7 +6124,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
                 disabled={busy}
                 title="Recalculate attendance and payroll from current shift timings and minimum hours"
               >
-                {recalculating ? 'Recalculating…' : 'Recalculate'}
+                {recalculating ? 'Recalculatingâ€¦' : 'Recalculate'}
               </button>
             </div>
             
@@ -6177,10 +6177,10 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
               <Spinner size={16} />
               <span>
                 {recalculating
-                  ? 'Recalculating from current shifts…'
+                  ? 'Recalculating from current shiftsâ€¦'
                   : loadingMore
-                    ? `Loading more… ${data?.employees?.length || 0}/${data?.total || '—'}`
-                    : 'Updating…'}
+                    ? `Loading moreâ€¦ ${data?.employees?.length || 0}/${data?.total || 'â€”'}`
+                    : 'Updatingâ€¦'}
               </span>
             </div>
           )}
@@ -6213,7 +6213,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
           desc={error && !data
             ? `${error} Click Retry above after the backend is ready.`
             : search.trim()
-              ? `No registered people match “${search.trim()}” for the selected filters.`
+              ? `No registered people match â€œ${search.trim()}â€ for the selected filters.`
               : 'No registered people match the selected filters.'}
         />
       ) : viewMode === 'abstract' ? (
@@ -6224,7 +6224,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
               {hasLockedDays && <span className="rc-pay-lock-legend">Amber highlight = pay locked</span>}
               {data?.dateFrom && data?.dateTo && (
                 <span className="rc-att-grid-meta__range">
-                  {formatDate(data.dateFrom)} — {formatDate(data.dateTo)}
+                  {formatDate(data.dateFrom)} â€” {formatDate(data.dateTo)}
                 </span>
               )}
             </span>
@@ -6245,7 +6245,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
               {hasLockedDays && <span className="rc-pay-lock-legend">Amber highlight = pay locked</span>}
               {data?.dateFrom && data?.dateTo && (
                 <span className="rc-att-grid-meta__range">
-                  {formatDate(data.dateFrom)} — {formatDate(data.dateTo)}
+                  {formatDate(data.dateFrom)} â€” {formatDate(data.dateTo)}
                 </span>
               )}
             </span>
@@ -6299,7 +6299,7 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
                           )}
                           {selectionColumns.map(label => {
                             const val = selectionValueFor(emp, label);
-                            if (val === '—') return null;
+                            if (val === 'â€”') return null;
                             return (
                               <span key={`grid-sel-${emp.registrationId}-${label}`} className="rc-att-grid__person-joined">
                                 {label}: {val}
@@ -6320,13 +6320,13 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
                     <td className="rc-att-grid__total rc-att-grid__total--present">{emp.summary.halfDay ?? 0}</td>
                     <td className="rc-att-grid__total rc-att-grid__total--absent">{emp.summary.absent}</td>
                     <td className="rc-att-grid__total rc-att-grid__total--pay">
-                      {emp.payAmount != null ? formatCurrency(emp.payAmount) : '—'}
+                      {emp.payAmount != null ? formatCurrency(emp.payAmount) : 'â€”'}
                     </td>
                     <td className="rc-att-grid__total rc-att-grid__total--pay">
-                      {emp.payment?.paymentDays ?? '—'}
+                      {emp.payment?.paymentDays ?? 'â€”'}
                     </td>
                     <td className="rc-att-grid__total rc-att-grid__total--pay">
-                      {emp.payment ? formatCurrency(emp.payment.totalAmount) : '—'}
+                      {emp.payment ? formatCurrency(emp.payment.totalAmount) : 'â€”'}
                       {emp.lockedDayCount > 0 && emp.unlockedPayment != null && (
                         <div className="rc-table__muted">Rem. {formatCurrency(emp.unlockedPayment.totalAmount)}</div>
                       )}
@@ -6420,10 +6420,10 @@ function AttendanceHistoryTab({ onViewPerson, onPrintReady, isActive = true }) {
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   TAB 3 — ANALYTICS
-════════════════════════════════════════════════════════════════ */
-function MiniBarChart({ data = [], labels = [], color = '#2563EB' }) {
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   TAB 3 â€” ANALYTICS
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+function MiniBarChart({ data = [], labels = [], color = '#059669' }) {
   const max = Math.max(...data, 1);
   return (
     <div className="rc-bar-chart">
@@ -6556,7 +6556,7 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
   const visibleDepartments = showAllDepartments ? departmentsData : departmentsData.slice(0, PREVIEW_LIMIT);
   const visibleVehicles = showAllVehicles ? vehicleData : vehicleData.slice(0, PREVIEW_LIMIT);
 
-  const StatCard = ({ label, value, sub, color = '#2563EB' }) => (
+  const StatCard = ({ label, value, sub, color = '#059669' }) => (
     <div className="rc-analytics-stat">
       <div className="rc-analytics-stat__value" style={{ color }}>{value}</div>
       <div className="rc-analytics-stat__label">{label}</div>
@@ -6568,12 +6568,12 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
     <div className="rc-analytics">
       {/* Summary row */}
       <div className="rc-analytics__summary-row">
-        <StatCard label="Today's Entries" value={fmt(todayEntry)} color="#2563EB" />
+        <StatCard label="Today's Entries" value={fmt(todayEntry)} color="#059669" />
         <StatCard label="Today's Exits" value={fmt(todayExit)} color="#10B981" />
         <StatCard label="Total Logs" value={fmt(gateLogs.length)} color="#6B7280" />
         <StatCard label="AI Accuracy" value={`${avgAcc}%`} color="#F59E0B"
           sub={`${scored.length} scored scans`} />
-        <StatCard label="Total Registered" value={fmt(registrations.length)} color="#3B82F6" />
+        <StatCard label="Total Registered" value={fmt(registrations.length)} color="#0D9488" />
         <StatCard label="Verified" value={fmt(verified)} color="#10B981" sub={`${pending} pending`} />
       </div>
 
@@ -6582,16 +6582,16 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
         <div className="rc-analytics-panel">
           <div className="rc-analytics-panel__header">
             <h3>Hourly Entry Trend</h3>
-            <span className="rc-analytics-panel__meta">Today · Peak at {peakEntryHour + 6}:00</span>
+            <span className="rc-analytics-panel__meta">Today Â· Peak at {peakEntryHour + 6}:00</span>
           </div>
-          <MiniBarChart data={workEntries} labels={hourLabels} color="#2563EB" />
+          <MiniBarChart data={workEntries} labels={hourLabels} color="#059669" />
         </div>
 
         {/* Hourly Exit Trend */}
         <div className="rc-analytics-panel">
           <div className="rc-analytics-panel__header">
             <h3>Hourly Exit Trend</h3>
-            <span className="rc-analytics-panel__meta">Today · Peak at {peakExitHour + 6}:00</span>
+            <span className="rc-analytics-panel__meta">Today Â· Peak at {peakExitHour + 6}:00</span>
           </div>
           <MiniBarChart data={workExits} labels={hourLabels} color="#10B981" />
         </div>
@@ -6602,7 +6602,7 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
             <h3>Weekly Entry Activity</h3>
             <span className="rc-analytics-panel__meta">Last 7 days</span>
           </div>
-          <MiniBarChart data={weeklyData} labels={weekLabels} color="#3B82F6" />
+          <MiniBarChart data={weeklyData} labels={weekLabels} color="#0D9488" />
         </div>
 
         {/* Registration Status */}
@@ -6688,7 +6688,7 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
               <div key={dept.departmentName} className="rc-analytics-row">
                 <div>
                   <strong className="rc-analytics-row__name">{dept.departmentName}</strong>
-                  {dept.divisionName && <span className="rc-analytics-row__sub"> · {dept.divisionName}</span>}
+                  {dept.divisionName && <span className="rc-analytics-row__sub"> Â· {dept.divisionName}</span>}
                 </div>
                 <div className="rc-analytics-row__pills">
                   {dept.inCount > 0 && <span className="rc-filter-pill"><span className="rc-table__status-dot rc-table__status-dot--inside" />{dept.inCount} in</span>}
@@ -6718,7 +6718,7 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
               <div key={move._id || i} className="rc-analytics-row">
                 <div>
                   <strong className="rc-analytics-row__name">{move.vehicleNumber || move.registrationNo || move.registrationId?.vehicleNumber || 'Vehicle'}</strong>
-                  <span className="rc-analytics-row__sub"> · {move.vehicleType || move.type || 'Standard'}</span>
+                  <span className="rc-analytics-row__sub"> Â· {move.vehicleType || move.type || 'Standard'}</span>
                 </div>
                 <div className="rc-analytics-row__pills">
                   <span className={`badge ${move.direction === 'IN' || move.movementType === 'ENTRY' ? 'badge-success' : 'badge-info'}`}>
@@ -6741,9 +6741,9 @@ function AnalyticsTab({ gateLogs = [], registrations = [] }) {
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════
-   MAIN PAGE — REPORT CENTER
-════════════════════════════════════════════════════════════════ */
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   MAIN PAGE â€” REPORT CENTER
+â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 const REPORT_TABS = [
   { id: 'today', label: "Today's Activity" },
   { id: 'division', label: 'Division Activity' },
@@ -6827,7 +6827,7 @@ function ReportsContent() {
 
   return (
     <div className="page-shell admin-fade-in rc-print-root" style={{ overflow: 'hidden' }}>
-      {/* ── Report Center Header ── */}
+      {/* â”€â”€ Report Center Header â”€â”€ */}
       <div className="rc-page-header">
         <div className="rc-page-header__left">
           <div className="rc-page-header__icon">
@@ -6837,7 +6837,7 @@ function ReportsContent() {
           </div>
           <div>
             <h1 className="rc-page-header__title">
-              Report Center — {tabLabel}
+              Report Center â€” {tabLabel}
               {user && !user.isSuperAdmin && (
                 <span style={{ fontSize: '0.75rem', backgroundColor: 'rgba(2, 132, 199, 0.12)', color: '#0284c7', padding: '2px 8px', borderRadius: '4px', marginLeft: '10px', fontWeight: 600, border: '1px solid rgba(2, 132, 199, 0.3)', display: 'inline-block', verticalAlign: 'middle' }}>
                   Scoped View
@@ -6878,7 +6878,7 @@ function ReportsContent() {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="6 9 6 2 18 2 18 9" /><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><rect x="6" y="14" width="12" height="8" />
             </svg>
-            {printing ? 'Preparing…' : 'Print'}
+            {printing ? 'Preparingâ€¦' : 'Print'}
           </button>
         </div>
       </div>
@@ -7061,7 +7061,7 @@ function BulkPaySlipsDialog({ dateFrom, dateTo, onClose }) {
         <div className="rc-dialog__header">
           <div className="rc-dialog__header-info">
             <h2 className="rc-dialog__title">Print Pay Slips</h2>
-            <p className="rc-dialog__subtitle">{formatDate(dateFrom)} — {formatDate(dateTo)}</p>
+            <p className="rc-dialog__subtitle">{formatDate(dateFrom)} â€” {formatDate(dateTo)}</p>
           </div>
           <button className="rc-dialog__close" onClick={onClose} aria-label="Close dialog">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -7144,7 +7144,7 @@ function BulkPaySlipsDialog({ dateFrom, dateTo, onClose }) {
             onClick={handlePrint}
             disabled={printing || selectedCount === 0}
           >
-            {printing ? 'Preparing PDF…' : `Print Pay Slips (${selectedCount})`}
+            {printing ? 'Preparing PDFâ€¦' : `Print Pay Slips (${selectedCount})`}
           </button>
           <button type="button" className="btn-secondary" onClick={onClose} disabled={printing}>Close</button>
         </div>

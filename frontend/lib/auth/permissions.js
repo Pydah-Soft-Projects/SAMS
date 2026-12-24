@@ -32,6 +32,7 @@ export const PERMISSION_MODULES = [
   { key: 'hrms_designations', label: 'HRMS Designations' },
   { key: 'hrms_employee_tagging', label: 'HRMS Employee Tagging' },
   { key: 'hrms_settings', label: 'HRMS Settings' },
+  { key: 'hrms_mark_attendance', label: 'HRMS Mark Attendance' },
 ];
 
 /** Modules that can grant or manage other accounts — treat as privileged. */

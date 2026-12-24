@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import SystemUser from '../models/SystemUser.js';
+import HrmsEmployeeTag from '../models/HrmsEmployeeTag.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import {
   authenticate,
@@ -12,6 +14,7 @@ import {
 import { getUserAccessScope } from '../services/accessScopeService.js';
 import { getLoginFlow } from '../services/loginFlowService.js';
 import { verifyHrmsEmployeePassword } from '../services/hrmsEmployeeService.js';
+import { verifyHrmsApiEmployeePassword } from '../services/hrmsPublicApiService.js';
 import { userHasPermission } from '../middleware/auth.js';
 import {
   hasPrimaryAdminDevice,
@@ -21,7 +24,71 @@ import {
 
 const router = Router();
 
+function escapeRegex(value) {
+  return String(value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function findActiveHrmsTagByLoginIdentifier(identifier) {
+  const raw = String(identifier || '').trim();
+  if (!raw) return null;
+  const exactInsensitive = new RegExp(`^${escapeRegex(raw)}$`, 'i');
+  return HrmsEmployeeTag.findOne({
+    isActive: true,
+    $or: [
+      { employeeId: exactInsensitive },
+      { hrmsEmployeeId: raw },
+      { email: raw.toLowerCase() },
+    ],
+  })
+    .populate('sourceId', 'name url isActive')
+    .populate('departmentId', 'name code slug geoTag isActive')
+    .populate('subDepartmentId', 'name code slug geoTag isActive')
+    .populate('designationId', 'name code isActive')
+    .lean();
+}
+
+function serializeHrmsTaggedUser(tag) {
+  return {
+    _id: tag._id,
+    userType: 'hrms_tagged_employee',
+    isHrmsTaggedUser: true,
+    username: tag.employeeId || tag.email || tag.hrmsEmployeeId,
+    displayName: tag.displayName,
+    email: tag.email || '',
+    employeeId: tag.employeeId || '',
+    hrmsEmployeeId: tag.hrmsEmployeeId,
+    hrmsTag: {
+      _id: tag._id,
+      departmentId: tag.departmentId || null,
+      subDepartmentId: tag.subDepartmentId || null,
+      designationId: tag.designationId || null,
+      sourceName: tag.sourceName || '',
+    },
+    isSuperAdmin: false,
+    isActive: tag.isActive,
+    divisionIds: [],
+    gateIds: [],
+    gateAccessModes: {},
+    departmentIds: [],
+    departmentAccessModes: {},
+    systemRoleId: {
+      _id: tag.designationId?._id || null,
+      name: tag.designationId?.name || 'HRMS Employee',
+      slug: 'hrms-tagged-employee',
+      permissions: {
+        hrms_mark_attendance: { read: true, write: true },
+      },
+    },
+    lastLoginAt: new Date(),
+    createdAt: tag.createdAt,
+    updatedAt: tag.updatedAt,
+  };
+}
+
 function serializeUser(user) {
+  if (user?.isHrmsTaggedUser || user?.userType === 'hrms_tagged_employee') {
+    return serializeHrmsTaggedUser(user.hrmsTag || user);
+  }
   const role = user.systemRoleId;
   const permissions =
     user.isSuperAdmin || !role
@@ -91,6 +158,15 @@ router.post(
       .populate('departmentIds', '_id');   // only need IDs to check length
 
     if (!user || !user.isActive) {
+      const tag = await findActiveHrmsTagByLoginIdentifier(username);
+      if (tag) {
+        return res.json({
+          flow: 'standard',
+          displayName: tag.displayName,
+          isSuperAdmin: false,
+          isHrmsTaggedUser: true,
+        });
+      }
       return res.json({ flow: 'standard', isSuperAdmin: false });
     }
 
@@ -141,6 +217,15 @@ router.post(
       .lean();
 
     if (!user || !user.isActive) {
+      const tag = await findActiveHrmsTagByLoginIdentifier(username);
+      if (tag) {
+        return res.json({
+          ok: true,
+          result: 'bypassed',
+          locationName: null,
+          distance: null,
+        });
+      }
       // Simulate access denied
       return res.status(403).json({ error: 'Access denied. You are outside the permitted organization location.' });
     }
@@ -219,6 +304,44 @@ router.post(
       .populate('departmentIds', 'name slug isActive');
 
     if (!user || !user.isActive) {
+      const tag = await findActiveHrmsTagByLoginIdentifier(username);
+      if (tag) {
+        let validTagPassword = false;
+        let hrmsAuthResult = { ok: false };
+        if (process.env.MONGO_EMPLOYEE_URI && mongoose.Types.ObjectId.isValid(tag.hrmsEmployeeId)) {
+          validTagPassword = await verifyHrmsEmployeePassword(tag.hrmsEmployeeId, password);
+        }
+        hrmsAuthResult = await verifyHrmsApiEmployeePassword({
+          tag,
+          identifier: username.trim(),
+          password,
+        });
+        if (hrmsAuthResult.ok) {
+          validTagPassword = true;
+        }
+        if (!validTagPassword) {
+          return res.status(401).json({ error: 'Invalid username or password' });
+        }
+
+        const tagUpdates = {};
+        if (hrmsAuthResult.token) tagUpdates.hrmsAuthToken = hrmsAuthResult.token;
+        if (hrmsAuthResult.origin) tagUpdates.hrmsAuthOrigin = hrmsAuthResult.origin;
+        const rawGroup = hrmsAuthResult.user?.employee_group_id || hrmsAuthResult.user?.employeeGroup;
+        if (rawGroup && typeof rawGroup === 'object' && rawGroup.name) {
+          tagUpdates.employeeGroupId = String(rawGroup._id || '');
+          tagUpdates.employeeGroupName = String(rawGroup.name).trim();
+          tagUpdates.employeeGroupCode = String(rawGroup.code || '').trim();
+        }
+        if (Object.keys(tagUpdates).length > 0) {
+          await HrmsEmployeeTag.updateOne({ _id: tag._id }, { $set: tagUpdates }).catch(() => {});
+          Object.assign(tag, tagUpdates);
+        }
+
+        const taggedUserPayload = serializeHrmsTaggedUser(tag);
+        const token = signToken(taggedUserPayload);
+        return res.json({ token, user: taggedUserPayload });
+      }
+
       // Still run a dummy bcrypt to prevent timing-based username enumeration
       await bcrypt.compare(password, '$2b$10$dummyhashfordummycompareXXXXXXXXXXXXXXXXXXXXXXXX');
       return res.status(401).json({ error: 'Invalid username or password' });
@@ -504,6 +627,9 @@ router.put(
   '/password',
   authenticate,
   asyncHandler(async (req, res) => {
+    if (req.user?.isHrmsTaggedUser || req.user?.userType === 'hrms_tagged_employee') {
+      return res.status(400).json({ error: 'Manage this account password in HRMS' });
+    }
     const { password, confirmPassword } = req.body;
 
     if (!password || !confirmPassword) {

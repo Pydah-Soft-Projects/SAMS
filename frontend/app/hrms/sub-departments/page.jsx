@@ -1,10 +1,11 @@
-'use client';
+﻿'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import PageShell from '@/components/PageShell';
 import WriteAccess from '@/components/WriteAccess';
+import GeoTagFieldSection from '@/components/GeoTagFieldSection';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { useAuth } from '@/components/AuthProvider';
@@ -17,6 +18,204 @@ function getSubDeptDepartments(sub) {
       ? [sub.departmentId]
       : [];
   return list.filter(Boolean);
+}
+
+function hasGeoTag(sub) {
+  return (
+    sub?.geoTag?.latitude !== null &&
+    sub?.geoTag?.latitude !== undefined &&
+    sub?.geoTag?.longitude !== null &&
+    sub?.geoTag?.longitude !== undefined
+  );
+}
+
+function SubDepartmentQrModal({ subDepartment, onClose }) {
+  const [qrUrl, setQrUrl] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!subDepartment?._id) return;
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    api.hrms.subDepartments
+      .qr(subDepartment._id)
+      .then((res) => {
+        if (!cancelled) {
+          if (res?.qrDataUrl) setQrUrl(res.qrDataUrl);
+          else setError('QR Code could not be generated');
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err.message || 'Failed to load sub-department QR code');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [subDepartment]);
+
+  function handleDownload() {
+    if (!qrUrl) return;
+    const a = document.createElement('a');
+    a.href = qrUrl;
+    a.download = `HRMS_SUB_DEPT_QR_${(subDepartment.code || subDepartment.name || 'sub_department').replace(/\s+/g, '_')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  function handlePrint() {
+    if (!qrUrl) return;
+    const win = window.open('', '_blank', 'width=480,height=640');
+    if (!win) return;
+    const geoText = hasGeoTag(subDepartment)
+      ? `${Number(subDepartment.geoTag.latitude).toFixed(6)}, ${Number(subDepartment.geoTag.longitude).toFixed(6)} (${subDepartment.geoTag.radius || 100}m)`
+      : 'Not Geo-Tagged';
+    const taggedDepts = getSubDeptDepartments(subDepartment)
+      .map((d) => d.name || '')
+      .filter(Boolean)
+      .join(', ');
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Sub-Department QR - ${subDepartment.name}</title>
+          <style>
+            body { font-family: system-ui, -apple-system, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; background: #fff; color: #0f172a; }
+            .card { border: 2px solid #e2e8f0; border-radius: 16px; padding: 28px; text-align: center; max-width: 340px; width: 100%; }
+            h2 { margin: 0 0 4px; font-size: 20px; }
+            .code { color: #059669; font-weight: 700; font-size: 13px; margin-bottom: 16px; }
+            img { width: 240px; height: 240px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px; }
+            .meta { margin-top: 14px; font-size: 12px; color: #475569; line-height: 1.5; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h2>${subDepartment.name}</h2>
+            <div class="code">${subDepartment.code || 'HRMS SUB-DEPARTMENT'}</div>
+            <img src="${qrUrl}" alt="Sub-Department QR Code" />
+            <div class="meta">
+              ${taggedDepts ? `<div><strong>Departments:</strong> ${taggedDepts}</div>` : ''}
+              <div><strong>Geo-Tag:</strong> ${geoText}</div>
+              ${subDepartment.geoTag?.address ? `<div><strong>Location:</strong> ${subDepartment.geoTag.address}</div>` : ''}
+            </div>
+          </div>
+          <script>window.onload = function() { window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
+  }
+
+  return (
+    <div
+      className="pass-modal-overlay reg-details-overlay"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`QR Code for ${subDepartment.name}`}
+    >
+      <div
+        className="reg-details-modal"
+        style={{ maxWidth: 420, width: '95vw' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="reg-details-modal__header no-print">
+          <div className="reg-details-modal__title-wrap">
+            <div>
+              <h3 className="reg-details-modal__title">{subDepartment.name}</h3>
+              <p className="reg-details-modal__sub">
+                {subDepartment.code ? `Code: ${subDepartment.code} Â· ` : ''}HRMS Sub-Department QR Code
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="reg-details-modal__close"
+            onClick={onClose}
+            aria-label="Close"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="reg-details-modal__body" style={{ textAlign: 'center' }}>
+          {loading ? (
+            <p style={{ color: 'var(--text-muted)', padding: '2rem 0' }}>Generating QR code...</p>
+          ) : error ? (
+            <div className="alert alert-error">{error}</div>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: 'inline-block',
+                  padding: '0.75rem',
+                  background: '#fff',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '12px',
+                  marginBottom: '1rem',
+                }}
+              >
+                <img
+                  src={qrUrl}
+                  alt={`QR code for ${subDepartment.name}`}
+                  style={{ width: 220, height: 220, display: 'block' }}
+                />
+              </div>
+
+              <div
+                style={{
+                  textAlign: 'left',
+                  padding: '0.75rem 0.9rem',
+                  borderRadius: '10px',
+                  background: 'var(--surface-secondary)',
+                  border: '1px solid var(--border-color)',
+                  fontSize: '0.82rem',
+                  marginBottom: '1rem',
+                }}
+              >
+                <div style={{ marginBottom: 4 }}>
+                  <strong>Geo-Tag:</strong>{' '}
+                  {hasGeoTag(subDepartment) ? (
+                    <span>
+                      {Number(subDepartment.geoTag.latitude).toFixed(6)},{' '}
+                      {Number(subDepartment.geoTag.longitude).toFixed(6)} ({subDepartment.geoTag.radius || 100}m)
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>Not tagged</span>
+                  )}
+                </div>
+                {subDepartment.geoTag?.address && (
+                  <div style={{ color: 'var(--text-secondary)' }}>
+                    <strong>Location:</strong> {subDepartment.geoTag.address}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button type="button" className="btn-primary btn-sm" onClick={handleDownload}>
+                  Download PNG
+                </button>
+                <button type="button" className="btn-secondary btn-sm" onClick={handlePrint}>
+                  Print QR
+                </button>
+                <button type="button" className="btn-secondary btn-sm" onClick={onClose}>
+                  Close
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId, onClose, onSaved }) {
@@ -33,6 +232,22 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
   const [code, setCode] = useState(initialData?.code || '');
   const [headName, setHeadName] = useState(initialData?.headName || '');
   const [description, setDescription] = useState(initialData?.description || '');
+  const [latitude, setLatitude] = useState(
+    initialData?.geoTag?.latitude !== null && initialData?.geoTag?.latitude !== undefined
+      ? String(initialData.geoTag.latitude)
+      : ''
+  );
+  const [longitude, setLongitude] = useState(
+    initialData?.geoTag?.longitude !== null && initialData?.geoTag?.longitude !== undefined
+      ? String(initialData.geoTag.longitude)
+      : ''
+  );
+  const [radius, setRadius] = useState(
+    initialData?.geoTag?.radius !== null && initialData?.geoTag?.radius !== undefined
+      ? String(initialData.geoTag.radius)
+      : '100'
+  );
+  const [address, setAddress] = useState(initialData?.geoTag?.address || '');
   const [isActive, setIsActive] = useState(initialData?.isActive !== undefined ? initialData.isActive : true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -50,6 +265,13 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
       return;
     }
 
+    const hasLat = latitude.trim() !== '';
+    const hasLng = longitude.trim() !== '';
+    if (hasLat !== hasLng) {
+      setError('Please enter both latitude and longitude for geo-tagging');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -59,6 +281,12 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
         code: code.trim().toUpperCase(),
         headName: headName.trim(),
         description: description.trim(),
+        geoTag: {
+          latitude: hasLat ? Number(latitude) : null,
+          longitude: hasLng ? Number(longitude) : null,
+          radius: radius.trim() ? Number(radius) : 100,
+          address: address.trim(),
+        },
         isActive,
       };
       const saved = isEdit
@@ -191,6 +419,19 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
                 placeholder="Optional description"
               />
             </div>
+
+            <GeoTagFieldSection
+              idPrefix="hrms-sub"
+              latitude={latitude}
+              longitude={longitude}
+              radius={radius}
+              address={address}
+              onLatitudeChange={setLatitude}
+              onLongitudeChange={setLongitude}
+              onRadiusChange={setRadius}
+              onAddressChange={setAddress}
+              onError={setError}
+            />
 
             <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <input
@@ -348,6 +589,7 @@ function HrmsSubDepartmentsContent() {
   const [success, setSuccess] = useState('');
   const [modalState, setModalState] = useState({ open: false, data: null });
   const [tagModalSub, setTagModalSub] = useState(null);
+  const [qrSubDept, setQrSubDept] = useState(null);
 
   useEffect(() => {
     setDepartmentFilter(urlDeptId);
@@ -507,6 +749,7 @@ function HrmsSubDepartmentsContent() {
                   <th>Code</th>
                   <th>Tagged Departments</th>
                   <th>Lead</th>
+                  <th>Geo-Tag</th>
                   <th>Designations</th>
                   <th>Manpower Required</th>
                   <th>Status</th>
@@ -525,13 +768,13 @@ function HrmsSubDepartmentsContent() {
                           <div className="sub-text">{sub.description}</div>
                         )}
                       </td>
-                      <td>{sub.code || '—'}</td>
+                      <td>{sub.code || 'â€”'}</td>
                       <td>
                         {taggedDepts.length > 0 ? (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                             {taggedDepts.map((dept) => (
                               <span key={dept._id || dept} className="badge badge-info">
-                                {dept.name || '—'}
+                                {dept.name || 'â€”'}
                                 {dept.code ? ` (${dept.code})` : ''}
                               </span>
                             ))}
@@ -540,7 +783,28 @@ function HrmsSubDepartmentsContent() {
                           <span className="badge badge-secondary">Untagged</span>
                         )}
                       </td>
-                      <td>{sub.headName || '—'}</td>
+                      <td>{sub.headName || 'â€”'}</td>
+                      <td>
+                        {hasGeoTag(sub) ? (
+                          <div>
+                            <a
+                              href={`https://www.google.com/maps?q=${sub.geoTag.latitude},${sub.geoTag.longitude}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="badge badge-info"
+                              style={{ textDecoration: 'none' }}
+                              title="Open in Google Maps"
+                            >
+                              {Number(sub.geoTag.latitude).toFixed(4)}, {Number(sub.geoTag.longitude).toFixed(4)} Â· {sub.geoTag.radius || 100}m
+                            </a>
+                            {sub.geoTag.address && (
+                              <div className="sub-text">{sub.geoTag.address}</div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="badge badge-secondary">Not Tagged</span>
+                        )}
+                      </td>
                       <td>
                         <Link
                           href={`/hrms/designations?subDepartmentId=${sub._id}`}
@@ -562,6 +826,13 @@ function HrmsSubDepartmentsContent() {
                       </td>
                       <td>{formatDate(sub.createdAt)}</td>
                       <td className="actions-cell" style={{ textAlign: 'right' }}>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-sm"
+                          onClick={() => setQrSubDept(sub)}
+                        >
+                          QR Code
+                        </button>
                         <WriteAccess module="hrms_sub_departments">
                           <button
                             type="button"
@@ -629,6 +900,13 @@ function HrmsSubDepartmentsContent() {
             );
             loadData();
           }}
+        />
+      )}
+
+      {qrSubDept && (
+        <SubDepartmentQrModal
+          subDepartment={qrSubDept}
+          onClose={() => setQrSubDept(null)}
         />
       )}
     </PageShell>
