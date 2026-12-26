@@ -117,6 +117,11 @@ const hrmsAttendanceLogSchema = new mongoose.Schema(
       ref: 'HrmsSubDepartment',
       default: null,
     },
+    scannedDepartmentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'HrmsDepartment',
+      default: null,
+    },
     markedByUserId: {
       type: mongoose.Schema.Types.ObjectId,
       default: null,

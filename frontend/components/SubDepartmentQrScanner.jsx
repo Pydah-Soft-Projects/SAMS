@@ -10,6 +10,8 @@ import jsQR from 'jsqr';
 export default function SubDepartmentQrScanner({
   expectedSubDepartmentId = '',
   expectedSubDepartmentName = '',
+  expectedDepartmentId = '',
+  expectedDepartmentName = '',
   verifiedData = null,
   autoStart = false,
   onVerified,
@@ -53,22 +55,34 @@ export default function SubDepartmentQrScanner({
       try {
         parsed = JSON.parse(rawText);
       } catch {
-        setError('Invalid QR code format. Please scan a valid HRMS Sub-Department QR.');
+        setError('Invalid QR code format. Please scan a valid HRMS Department / Sub-Department QR.');
         return false;
       }
 
-      if (parsed?.type !== 'hrms_sub_department' || !parsed?.subDepartmentId) {
-        setError('This QR code is not an HRMS Sub-Department QR.');
-        return false;
-      }
-
-      if (
-        expectedSubDepartmentId &&
-        String(parsed.subDepartmentId) !== String(expectedSubDepartmentId)
-      ) {
-        setError(
-          `Scanned "${parsed.name || 'Sub-Department'}", but your assigned Sub-Department is "${expectedSubDepartmentName || expectedSubDepartmentId}".`
-        );
+      if (expectedSubDepartmentId) {
+        if (parsed?.type !== 'hrms_sub_department' || !parsed?.subDepartmentId) {
+          setError('This QR code is not an HRMS Sub-Department QR.');
+          return false;
+        }
+        if (String(parsed.subDepartmentId) !== String(expectedSubDepartmentId)) {
+          setError(
+            `Scanned "${parsed.name || 'Sub-Department'}", but your assigned Sub-Department is "${expectedSubDepartmentName || expectedSubDepartmentId}".`
+          );
+          return false;
+        }
+      } else if (expectedDepartmentId) {
+        if (parsed?.type !== 'hrms_department' || !parsed?.departmentId) {
+          setError('This QR code is not an HRMS Department QR.');
+          return false;
+        }
+        if (String(parsed.departmentId) !== String(expectedDepartmentId)) {
+          setError(
+            `Scanned "${parsed.name || 'Department'}", but your assigned Department is "${expectedDepartmentName || expectedDepartmentId}".`
+          );
+          return false;
+        }
+      } else {
+        setError('No Department or Sub-Department is assigned to verify against.');
         return false;
       }
 
@@ -77,7 +91,14 @@ export default function SubDepartmentQrScanner({
       onVerified?.(parsed, rawText);
       return true;
     },
-    [expectedSubDepartmentId, expectedSubDepartmentName, onVerified, stopScanner]
+    [
+      expectedSubDepartmentId,
+      expectedSubDepartmentName,
+      expectedDepartmentId,
+      expectedDepartmentName,
+      onVerified,
+      stopScanner,
+    ]
   );
 
   const scanFrame = useCallback(() => {
@@ -162,7 +183,7 @@ export default function SubDepartmentQrScanner({
       >
         <div>
           <div style={{ fontWeight: 700, color: 'var(--color-success-hover, #059669)', fontSize: '0.9rem' }}>
-            Sub-Department QR Verified
+            {verifiedData.type === 'hrms_department' ? 'Department QR Verified' : 'Sub-Department QR Verified'}
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
             {verifiedData.name}
@@ -197,7 +218,7 @@ export default function SubDepartmentQrScanner({
           className="btn-primary btn-block"
           onClick={() => startScanner(facingMode)}
         >
-          Scan Sub-Department QR Code
+          {expectedSubDepartmentId ? 'Scan Sub-Department QR Code' : 'Scan Department QR Code'}
         </button>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>

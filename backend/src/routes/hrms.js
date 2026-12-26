@@ -411,8 +411,11 @@ router.get(
       filter.$or = [{ name: regex }, { code: regex }, { headName: regex }, { description: regex }];
     }
 
-    const [departments, subDeptCounts] = await Promise.all([
-      HrmsDepartment.find(filter).sort({ createdAt: -1 }).lean(),
+    const [departments, subDeptCounts, allSubDepts, allDesignations, tagCountsByDesig] = await Promise.all([
+      HrmsDepartment.find(filter)
+        .populate('headDesignationId', 'name code requiredManpower')
+        .sort({ createdAt: -1 })
+        .lean(),
       HrmsSubDepartment.aggregate([
         {
           $project: {
@@ -428,14 +431,67 @@ router.get(
         { $unwind: '$deptRefs' },
         { $group: { _id: '$deptRefs', count: { $sum: 1 } } },
       ]),
+      HrmsSubDepartment.find({ isActive: true }).select('_id departmentId departmentIds').lean(),
+      HrmsDesignation.find({ isActive: true })
+        .select('name code departmentId subDepartmentId subDepartmentIds subDepartmentMappings requiredManpower')
+        .lean(),
+      HrmsEmployeeTag.aggregate([
+        { $match: { isActive: true } },
+        { $group: { _id: '$designationId', count: { $sum: 1 } } },
+      ]),
     ]);
 
     const countMap = new Map(subDeptCounts.map((row) => [String(row._id), row.count]));
+    const taggedCountMap = new Map(tagCountsByDesig.map((r) => [String(r._id), r.count]));
+    const subToDepts = new Map();
+    for (const s of allSubDepts) {
+      const refs = Array.isArray(s.departmentIds) && s.departmentIds.length > 0
+        ? s.departmentIds
+        : s.departmentId
+          ? [s.departmentId]
+          : [];
+      subToDepts.set(String(s._id), refs.map(String));
+    }
 
-    const result = departments.map((dept) => ({
-      ...dept,
-      subDepartmentCount: countMap.get(String(dept._id)) || 0,
-    }));
+    const desigsByDept = new Map();
+    for (const d of allDesignations) {
+      const deptIdsForDesig = new Set();
+      if (d.departmentId) deptIdsForDesig.add(String(d.departmentId));
+      const subRefs = Array.isArray(d.subDepartmentMappings) && d.subDepartmentMappings.length > 0
+        ? d.subDepartmentMappings.map((m) => m.subDepartmentId)
+        : Array.isArray(d.subDepartmentIds) && d.subDepartmentIds.length > 0
+          ? d.subDepartmentIds
+          : d.subDepartmentId
+            ? [d.subDepartmentId]
+            : [];
+      for (const sid of subRefs) {
+        const mappedDepts = subToDepts.get(String(sid)) || [];
+        for (const did of mappedDepts) deptIdsForDesig.add(did);
+      }
+
+      const item = {
+        _id: d._id,
+        name: d.name,
+        code: d.code || '',
+        requiredManpower: Number(d.requiredManpower) || 0,
+        taggedCount: taggedCountMap.get(String(d._id)) || 0,
+      };
+      for (const did of deptIdsForDesig) {
+        if (!desigsByDept.has(did)) desigsByDept.set(did, []);
+        desigsByDept.get(did).push(item);
+      }
+    }
+
+    const result = departments.map((dept) => {
+      const mapped = (desigsByDept.get(String(dept._id)) || []).sort(
+        (a, b) => (b.requiredManpower + b.taggedCount) - (a.requiredManpower + a.taggedCount)
+      );
+      return {
+        ...dept,
+        subDepartmentCount: countMap.get(String(dept._id)) || 0,
+        mappedHeadDesignations: mapped,
+      };
+    });
 
     res.json(result);
   })
@@ -506,7 +562,7 @@ router.post(
   '/departments',
   requirePermission('hrms_departments', 'write'),
   asyncHandler(async (req, res) => {
-    const { name, code, headName, description, geoTag, isActive, metadata } = req.body;
+    const { name, code, headName, headDesignationId, description, geoTag, isActive, metadata } = req.body;
     if (!name?.trim()) {
       return res.status(400).json({ error: 'Department name is required' });
     }
@@ -514,6 +570,20 @@ router.post(
     const parsedGeo = parseGeoTagInput(geoTag);
     if (parsedGeo.error) {
       return res.status(parsedGeo.status).json({ error: parsedGeo.error });
+    }
+
+    let resolvedHeadDesigId = null;
+    let resolvedHeadName = headName ? String(headName).trim() : '';
+    if (headDesignationId) {
+      if (!mongoose.Types.ObjectId.isValid(headDesignationId)) {
+        return res.status(400).json({ error: 'Invalid headDesignationId' });
+      }
+      const headDesig = await HrmsDesignation.findById(headDesignationId).lean();
+      if (!headDesig) {
+        return res.status(404).json({ error: 'Selected head designation was not found' });
+      }
+      resolvedHeadDesigId = headDesig._id;
+      if (!resolvedHeadName) resolvedHeadName = headDesig.name;
     }
 
     const slug = slugify(req.body.slug || name);
@@ -530,14 +600,18 @@ router.post(
       name: name.trim(),
       code: code ? String(code).trim().toUpperCase() : '',
       slug,
-      headName: headName ? String(headName).trim() : '',
+      headName: resolvedHeadName,
+      headDesignationId: resolvedHeadDesigId,
       description: description ? String(description).trim() : '',
       ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       metadata: metadata || {},
     });
 
-    res.status(201).json({ ...department.toObject(), subDepartmentCount: 0 });
+    const populated = await HrmsDepartment.findById(department._id)
+      .populate('headDesignationId', 'name code requiredManpower')
+      .lean();
+    res.status(201).json({ ...populated, subDepartmentCount: 0, mappedHeadDesignations: [] });
   })
 );
 
@@ -549,7 +623,7 @@ router.put(
       return res.status(400).json({ error: 'Invalid department ID' });
     }
 
-    const { name, code, headName, description, geoTag, isActive, metadata } = req.body;
+    const { name, code, headName, headDesignationId, description, geoTag, isActive, metadata } = req.body;
     const updates = {};
 
     if (geoTag !== undefined) {
@@ -572,7 +646,25 @@ router.put(
       updates.slug = newSlug;
     }
     if (code !== undefined) updates.code = String(code).trim().toUpperCase();
-    if (headName !== undefined) updates.headName = String(headName).trim();
+    if (headDesignationId !== undefined) {
+      if (!headDesignationId) {
+        updates.headDesignationId = null;
+        if (headName === undefined) updates.headName = '';
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(headDesignationId)) {
+          return res.status(400).json({ error: 'Invalid headDesignationId' });
+        }
+        const headDesig = await HrmsDesignation.findById(headDesignationId).lean();
+        if (!headDesig) {
+          return res.status(404).json({ error: 'Selected head designation was not found' });
+        }
+        updates.headDesignationId = headDesig._id;
+        updates.headName = headDesig.name;
+      }
+    }
+    if (headName !== undefined && headDesignationId === undefined) {
+      updates.headName = String(headName).trim();
+    }
     if (description !== undefined) updates.description = String(description).trim();
     if (isActive !== undefined) updates.isActive = Boolean(isActive);
     if (metadata !== undefined) updates.metadata = metadata;
@@ -580,7 +672,9 @@ router.put(
     const department = await HrmsDepartment.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
-    }).lean();
+    })
+      .populate('headDesignationId', 'name code requiredManpower')
+      .lean();
 
     if (!department) return res.status(404).json({ error: 'HRMS Department not found' });
 
@@ -651,10 +745,11 @@ router.get(
 
     const filter = andClauses.length > 0 ? { $and: andClauses } : {};
 
-    const [subDepartments, designationCounts] = await Promise.all([
+    const [subDepartments, designationCounts, allDesignations, tagCountsByDesig] = await Promise.all([
       HrmsSubDepartment.find(filter)
         .populate('departmentIds', 'name code isActive')
         .populate('departmentId', 'name code isActive')
+        .populate('headDesignationId', 'name code requiredManpower')
         .sort({ createdAt: -1 })
         .lean(),
       HrmsDesignation.aggregate([
@@ -693,7 +788,50 @@ router.get(
           },
         },
       ]),
+      HrmsDesignation.find({ isActive: true })
+        .select('name code subDepartmentId subDepartmentIds subDepartmentMappings requiredManpower')
+        .lean(),
+      HrmsEmployeeTag.aggregate([
+        { $match: { isActive: true } },
+        { $group: { _id: '$designationId', count: { $sum: 1 } } },
+      ]),
     ]);
+
+    const taggedCountMap = new Map(tagCountsByDesig.map((r) => [String(r._id), r.count]));
+    const desigsBySub = new Map();
+    for (const d of allDesignations) {
+      if (Array.isArray(d.subDepartmentMappings) && d.subDepartmentMappings.length > 0) {
+        for (const m of d.subDepartmentMappings) {
+          if (!m?.subDepartmentId) continue;
+          const sid = String(m.subDepartmentId);
+          if (!desigsBySub.has(sid)) desigsBySub.set(sid, []);
+          desigsBySub.get(sid).push({
+            _id: d._id,
+            name: d.name,
+            code: d.code || '',
+            requiredManpower: Number(m.requiredManpower) || 0,
+            taggedCount: taggedCountMap.get(String(d._id)) || 0,
+          });
+        }
+      } else {
+        const refs = Array.isArray(d.subDepartmentIds) && d.subDepartmentIds.length > 0
+          ? d.subDepartmentIds
+          : d.subDepartmentId
+            ? [d.subDepartmentId]
+            : [];
+        for (const sidRaw of refs) {
+          const sid = String(sidRaw);
+          if (!desigsBySub.has(sid)) desigsBySub.set(sid, []);
+          desigsBySub.get(sid).push({
+            _id: d._id,
+            name: d.name,
+            code: d.code || '',
+            requiredManpower: Number(d.requiredManpower) || 0,
+            taggedCount: taggedCountMap.get(String(d._id)) || 0,
+          });
+        }
+      }
+    }
 
     const desigMap = new Map(
       designationCounts.map((row) => [
@@ -711,10 +849,14 @@ router.get(
         designationCount: 0,
         totalRequiredManpower: 0,
       };
+      const mapped = (desigsBySub.get(String(sub._id)) || []).sort(
+        (a, b) => (b.requiredManpower + b.taggedCount) - (a.requiredManpower + a.taggedCount)
+      );
       return {
         ...normalized,
         designationCount: stats.designationCount,
         totalRequiredManpower: stats.totalRequiredManpower,
+        mappedHeadDesignations: mapped,
       };
     });
 
@@ -791,7 +933,7 @@ router.post(
   '/sub-departments',
   requirePermission('hrms_sub_departments', 'write'),
   asyncHandler(async (req, res) => {
-    const { departmentIds, departmentId, name, code, headName, description, geoTag, isActive, metadata } = req.body;
+    const { departmentIds, departmentId, name, code, headName, headDesignationId, description, geoTag, isActive, metadata } = req.body;
 
     const resolvedDepts = await resolveDepartmentIdsInput(departmentIds, departmentId);
     if (resolvedDepts.error) {
@@ -819,13 +961,28 @@ router.post(
       });
     }
 
+    let resolvedHeadDesigId = null;
+    let resolvedHeadName = headName ? String(headName).trim() : '';
+    if (headDesignationId) {
+      if (!mongoose.Types.ObjectId.isValid(headDesignationId)) {
+        return res.status(400).json({ error: 'Invalid headDesignationId' });
+      }
+      const headDesig = await HrmsDesignation.findById(headDesignationId).lean();
+      if (!headDesig) {
+        return res.status(404).json({ error: 'Selected head designation was not found' });
+      }
+      resolvedHeadDesigId = headDesig._id;
+      if (!resolvedHeadName) resolvedHeadName = headDesig.name;
+    }
+
     const subDept = await HrmsSubDepartment.create({
       departmentIds: resolvedDepts.ids,
       departmentId: resolvedDepts.ids[0] || null,
       name: name.trim(),
       code: code ? String(code).trim().toUpperCase() : '',
       slug,
-      headName: headName ? String(headName).trim() : '',
+      headName: resolvedHeadName,
+      headDesignationId: resolvedHeadDesigId,
       description: description ? String(description).trim() : '',
       ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       isActive: isActive !== undefined ? Boolean(isActive) : true,
@@ -835,6 +992,7 @@ router.post(
     const populated = await HrmsSubDepartment.findById(subDept._id)
       .populate('departmentIds', 'name code isActive')
       .populate('departmentId', 'name code isActive')
+      .populate('headDesignationId', 'name code requiredManpower')
       .lean();
 
     res.status(201).json(normalizeSubDepartment(populated));
@@ -852,7 +1010,7 @@ router.put(
     const existing = await HrmsSubDepartment.findById(req.params.id);
     if (!existing) return res.status(404).json({ error: 'HRMS Sub-Department not found' });
 
-    const { departmentIds, departmentId, name, code, headName, description, geoTag, isActive, metadata } = req.body;
+    const { departmentIds, departmentId, name, code, headName, headDesignationId, description, geoTag, isActive, metadata } = req.body;
 
     const resolvedDepts = await resolveDepartmentIdsInput(departmentIds, departmentId);
     if (resolvedDepts.error) {
@@ -891,12 +1049,30 @@ router.put(
         departmentId: resolvedDepts.ids[0] || null,
       }),
       ...(code !== undefined && { code: String(code).trim().toUpperCase() }),
-      ...(headName !== undefined && { headName: String(headName).trim() }),
       ...(description !== undefined && { description: String(description).trim() }),
       ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       ...(isActive !== undefined && { isActive: Boolean(isActive) }),
       ...(metadata !== undefined && { metadata }),
     };
+
+    if (headDesignationId !== undefined) {
+      if (!headDesignationId) {
+        updates.headDesignationId = null;
+        if (headName === undefined) updates.headName = '';
+      } else {
+        if (!mongoose.Types.ObjectId.isValid(headDesignationId)) {
+          return res.status(400).json({ error: 'Invalid headDesignationId' });
+        }
+        const headDesig = await HrmsDesignation.findById(headDesignationId).lean();
+        if (!headDesig) {
+          return res.status(404).json({ error: 'Selected head designation was not found' });
+        }
+        updates.headDesignationId = headDesig._id;
+        updates.headName = headDesig.name;
+      }
+    } else if (headName !== undefined) {
+      updates.headName = String(headName).trim();
+    }
 
     const updated = await HrmsSubDepartment.findByIdAndUpdate(req.params.id, updates, {
       new: true,
@@ -904,6 +1080,7 @@ router.put(
     })
       .populate('departmentIds', 'name code isActive')
       .populate('departmentId', 'name code isActive')
+      .populate('headDesignationId', 'name code requiredManpower')
       .lean();
 
     res.json(normalizeSubDepartment(updated));
@@ -1086,9 +1263,9 @@ router.post(
     const finalManpower =
       resolvedSubs.provided && resolvedSubs.mappings.length > 0
         ? resolvedSubs.totalManpower
-        : resolvedSubs.provided
-          ? 0
-          : parsedFallbackManpower;
+        : requiredManpower !== undefined
+          ? parsedFallbackManpower
+          : 0;
 
     const designation = await HrmsDesignation.create({
       departmentId: resolvedDeptId,
@@ -1205,7 +1382,12 @@ router.put(
         subDepartmentMappings: resolvedSubs.mappings,
         subDepartmentIds: resolvedSubs.ids,
         subDepartmentId: resolvedSubs.ids[0] || null,
-        requiredManpower: resolvedSubs.totalManpower,
+        requiredManpower:
+          resolvedSubs.mappings.length > 0
+            ? resolvedSubs.totalManpower
+            : requiredManpower !== undefined
+              ? parsedFallbackManpower
+              : 0,
       }),
       ...(!resolvedSubs.provided && requiredManpower !== undefined && {
         requiredManpower: parsedFallbackManpower,
@@ -1855,11 +2037,16 @@ router.post(
     let scannedSubDepartmentId = req.body?.scannedSubDepartmentId
       ? String(req.body.scannedSubDepartmentId).trim()
       : '';
-    if (!scannedSubDepartmentId && req.body?.qrPayload) {
+    let scannedDepartmentId = req.body?.scannedDepartmentId
+      ? String(req.body.scannedDepartmentId).trim()
+      : '';
+    if ((!scannedSubDepartmentId || !scannedDepartmentId) && req.body?.qrPayload) {
       try {
         const parsedQr = JSON.parse(String(req.body.qrPayload));
         if (parsedQr?.type === 'hrms_sub_department' && parsedQr?.subDepartmentId) {
           scannedSubDepartmentId = String(parsedQr.subDepartmentId).trim();
+        } else if (parsedQr?.type === 'hrms_department' && parsedQr?.departmentId) {
+          scannedDepartmentId = String(parsedQr.departmentId).trim();
         }
       } catch {
         // invalid JSON handled below
@@ -1867,20 +2054,42 @@ router.post(
     }
 
     const assignedSubDeptId = tag.subDepartmentId?._id ? String(tag.subDepartmentId._id) : '';
+    const assignedDeptId = tag.departmentId?._id ? String(tag.departmentId._id) : '';
     let qrVerified = false;
     if (action === 'check_in') {
-      if (!scannedSubDepartmentId) {
+      if (assignedSubDeptId) {
+        if (!scannedSubDepartmentId) {
+          return res.status(400).json({
+            error: 'Sub-Department QR scan is mandatory before marking initial entry.',
+          });
+        }
+        if (scannedSubDepartmentId !== assignedSubDeptId) {
+          return res.status(403).json({
+            error: `Scanned QR does not match your assigned Sub-Department (${tag.subDepartmentId?.name || 'assigned sub-department'}).`,
+          });
+        }
+        qrVerified = true;
+      } else if (assignedDeptId) {
+        if (!scannedDepartmentId) {
+          return res.status(400).json({
+            error: 'Department QR scan is mandatory before marking initial entry.',
+          });
+        }
+        if (scannedDepartmentId !== assignedDeptId) {
+          return res.status(403).json({
+            error: `Scanned QR does not match your assigned Department (${tag.departmentId?.name || 'assigned department'}).`,
+          });
+        }
+        qrVerified = true;
+      } else {
         return res.status(400).json({
-          error: 'Sub-Department QR scan is mandatory before marking initial entry.',
+          error: 'Employee is not mapped to a Department or Sub-Department.',
         });
       }
-      if (assignedSubDeptId && scannedSubDepartmentId !== assignedSubDeptId) {
-        return res.status(403).json({
-          error: `Scanned QR does not match your assigned Sub-Department (${tag.subDepartmentId?.name || 'assigned sub-department'}).`,
-        });
-      }
-      qrVerified = true;
-    } else if (scannedSubDepartmentId && (!assignedSubDeptId || scannedSubDepartmentId === assignedSubDeptId)) {
+    } else if (
+      (scannedSubDepartmentId && (!assignedSubDeptId || scannedSubDepartmentId === assignedSubDeptId)) ||
+      (scannedDepartmentId && (!assignedDeptId || scannedDepartmentId === assignedDeptId))
+    ) {
       qrVerified = true;
     }
 
@@ -1937,6 +2146,10 @@ router.post(
       scannedSubDepartmentId:
         qrVerified && mongoose.Types.ObjectId.isValid(scannedSubDepartmentId)
           ? scannedSubDepartmentId
+          : null,
+      scannedDepartmentId:
+        qrVerified && mongoose.Types.ObjectId.isValid(scannedDepartmentId)
+          ? scannedDepartmentId
           : null,
       notes: req.body?.notes ? String(req.body.notes).trim() : '',
       markedByUserId: req.user?._id || null,
@@ -2026,8 +2239,9 @@ router.get(
       })
     );
 
-    // Calculate configured threshold (requiredManpower) per sub-department
+    // Calculate configured threshold (requiredManpower) per sub-department AND direct department
     const thresholdBySub = new Map();
+    const directThresholdByDept = new Map();
     for (const d of designations) {
       if (Array.isArray(d.subDepartmentMappings) && d.subDepartmentMappings.length > 0) {
         for (const m of d.subDepartmentMappings) {
@@ -2042,9 +2256,17 @@ router.get(
             : d.subDepartmentId
               ? [d.subDepartmentId]
               : [];
-        for (const sid of subIds) {
-          const k = String(sid);
-          thresholdBySub.set(k, (thresholdBySub.get(k) || 0) + (Number(d.requiredManpower) || 0));
+        if (subIds.length > 0) {
+          for (const sid of subIds) {
+            const k = String(sid);
+            thresholdBySub.set(k, (thresholdBySub.get(k) || 0) + (Number(d.requiredManpower) || 0));
+          }
+        } else if (d.departmentId) {
+          const dk = String(d.departmentId);
+          directThresholdByDept.set(
+            dk,
+            (directThresholdByDept.get(dk) || 0) + (Number(d.requiredManpower) || 0)
+          );
         }
       }
     }
@@ -2114,8 +2336,31 @@ router.get(
       const hasThumbLog = Boolean(thumbInTime || thumbOutTime);
 
       const sid = tag.subDepartmentId?._id ? String(tag.subDepartmentId._id) : '';
+      const did = tag.departmentId?._id ? String(tag.departmentId._id) : '';
       if (sid && subStatsMap.has(sid)) {
         const s = subStatsMap.get(sid);
+        s.taggedCount += 1;
+        if (hasMarkedPunch) s.markedPunchesCount += 1;
+        if (hasActiveQrEntry) s.withActiveQrEntryCount += 1;
+        else s.withoutQrEntryCount += 1;
+        if (hasThumbLog) s.thumbLogsCount += 1;
+      } else if (!sid && did && !subDepartmentIdFilter) {
+        const directKey = `dept-${did}`;
+        if (!subStatsMap.has(directKey)) {
+          subStatsMap.set(directKey, {
+            _id: directKey,
+            name: `${tag.departmentId?.name || 'Department'} (Direct)`,
+            code: tag.departmentId?.code || '',
+            departmentName: tag.departmentId?.name || '—',
+            configuredThreshold: directThresholdByDept.get(did) || 0,
+            taggedCount: 0,
+            markedPunchesCount: 0,
+            withActiveQrEntryCount: 0,
+            withoutQrEntryCount: 0,
+            thumbLogsCount: 0,
+          });
+        }
+        const s = subStatsMap.get(directKey);
         s.taggedCount += 1;
         if (hasMarkedPunch) s.markedPunchesCount += 1;
         if (hasActiveQrEntry) s.withActiveQrEntryCount += 1;

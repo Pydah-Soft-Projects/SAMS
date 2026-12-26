@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import PageShell from '@/components/PageShell';
 import WriteAccess from '@/components/WriteAccess';
 import GeoTagFieldSection from '@/components/GeoTagFieldSection';
+import SearchableSelect from '@/components/SearchableSelect';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { useAuth } from '@/components/AuthProvider';
@@ -218,7 +219,7 @@ function SubDepartmentQrModal({ subDepartment, onClose }) {
   );
 }
 
-function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId, onClose, onSaved }) {
+function SubDepartmentFormModal({ initialData, departments, designations = [], defaultDepartmentId, onClose, onSaved }) {
   const isEdit = Boolean(initialData?._id);
   const initialDeptIds = (() => {
     if (isEdit) {
@@ -230,6 +231,9 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
   const [departmentIds, setDepartmentIds] = useState(initialDeptIds);
   const [name, setName] = useState(initialData?.name || '');
   const [code, setCode] = useState(initialData?.code || '');
+  const [headDesignationId, setHeadDesignationId] = useState(
+    initialData?.headDesignationId?._id || initialData?.headDesignationId || ''
+  );
   const [headName, setHeadName] = useState(initialData?.headName || '');
   const [description, setDescription] = useState(initialData?.description || '');
   const [latitude, setLatitude] = useState(
@@ -279,6 +283,7 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
         departmentIds,
         name: name.trim(),
         code: code.trim().toUpperCase(),
+        headDesignationId: headDesignationId || null,
         headName: headName.trim(),
         description: description.trim(),
         geoTag: {
@@ -370,12 +375,20 @@ function SubDepartmentFormModal({ initialData, departments, defaultDepartmentId,
               </div>
 
               <div className="form-group">
-                <label htmlFor="hrms-sub-head">Sub Department Lead</label>
-                <input
-                  id="hrms-sub-head"
-                  value={headName}
-                  onChange={(e) => setHeadName(e.target.value)}
-                  placeholder="Optional lead name"
+                <label>Sub Department Lead (Designation)</label>
+                <SearchableSelect
+                  options={designations.map((desig) => ({
+                    value: desig._id,
+                    label: `${desig.name}${desig.code ? ` (${desig.code})` : ''} · ${desig.requiredManpower ?? 0} req / ${desig.taggedCount ?? 0} tagged`,
+                  }))}
+                  value={headDesignationId}
+                  onChange={(val) => {
+                    setHeadDesignationId(val);
+                    const matched = designations.find((d) => String(d._id) === String(val));
+                    setHeadName(matched ? matched.name : '');
+                  }}
+                  placeholder="Select Lead Designation"
+                  emptyValue=""
                 />
               </div>
             </div>
@@ -581,6 +594,7 @@ function HrmsSubDepartmentsContent() {
 
   const [departments, setDepartments] = useState([]);
   const [subDepartments, setSubDepartments] = useState([]);
+  const [designations, setDesignations] = useState([]);
   const [departmentFilter, setDepartmentFilter] = useState(urlDeptId);
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -609,12 +623,14 @@ function HrmsSubDepartmentsContent() {
       if (statusFilter === 'inactive') subParams.isActive = 'false';
       if (search.trim()) subParams.search = search.trim();
 
-      const [deptRows, subRows] = await Promise.all([
+      const [deptRows, subRows, desigRows] = await Promise.all([
         api.hrms.departments.list(),
         api.hrms.subDepartments.list(subParams),
+        api.hrms.designations.list({ isActive: 'true' }),
       ]);
       setDepartments(deptRows || []);
       setSubDepartments(subRows || []);
+      setDesignations(desigRows || []);
     } catch (err) {
       setError(err.message || 'Failed to load HRMS sub-departments');
     } finally {
@@ -783,7 +799,31 @@ function HrmsSubDepartmentsContent() {
                           <span className="badge badge-secondary">Untagged</span>
                         )}
                       </td>
-                      <td>{sub.headName || 'â€”'}</td>
+                      <td>
+                        {sub.headDesignationId?.name || sub.headName ? (
+                          <div>
+                            <span className="badge badge-info">
+                              {sub.headDesignationId?.name || sub.headName}
+                              {sub.headDesignationId?.code ? ` (${sub.headDesignationId.code})` : ''}
+                            </span>
+                            {sub.headDesignationId?.requiredManpower !== undefined && (
+                              <div className="sub-text">
+                                {sub.headDesignationId.requiredManpower} req
+                              </div>
+                            )}
+                          </div>
+                        ) : Array.isArray(sub.mappedHeadDesignations) && sub.mappedHeadDesignations.length > 0 ? (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                            {sub.mappedHeadDesignations.slice(0, 3).map((d) => (
+                              <span key={d._id} className="badge badge-secondary">
+                                {d.name} ({d.requiredManpower})
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                       <td>
                         {hasGeoTag(sub) ? (
                           <div>
@@ -877,6 +917,7 @@ function HrmsSubDepartmentsContent() {
         <SubDepartmentFormModal
           initialData={modalState.data}
           departments={departments}
+          designations={designations}
           defaultDepartmentId={departmentFilter}
           onClose={() => setModalState({ open: false, data: null })}
           onSaved={(saved, isEdit) => {

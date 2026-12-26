@@ -147,7 +147,9 @@ export default function HrmsMarkAttendancePage() {
   }, []);
 
   const requiresQrStep = action === 'check_in';
-  const qrReady = !requiresQrStep || Boolean(qrVerifiedData?.subDepartmentId);
+  const qrReady =
+    !requiresQrStep ||
+    Boolean(qrVerifiedData?.subDepartmentId || qrVerifiedData?.departmentId);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -158,8 +160,8 @@ export default function HrmsMarkAttendancePage() {
       setError('Please select a tagged HRMS employee.');
       return;
     }
-    if (requiresQrStep && !qrVerifiedData?.subDepartmentId) {
-      setError('Please scan your assigned Sub-Department QR code first.');
+    if (requiresQrStep && !qrReady) {
+      setError('Please scan your assigned Department / Sub-Department QR code first.');
       return;
     }
     if (!geoTarget) {
@@ -193,6 +195,9 @@ export default function HrmsMarkAttendancePage() {
       formData.append('action', action);
       if (qrVerifiedData?.subDepartmentId) {
         formData.append('scannedSubDepartmentId', qrVerifiedData.subDepartmentId);
+      }
+      if (qrVerifiedData?.departmentId) {
+        formData.append('scannedDepartmentId', qrVerifiedData.departmentId);
       }
       if (qrRawPayload) {
         formData.append('qrPayload', qrRawPayload);
@@ -438,21 +443,32 @@ export default function HrmsMarkAttendancePage() {
                 <form className="card" onSubmit={handleSubmit}>
                   <div className="stage-indicator" style={{ marginBottom: '1rem' }}>
                     <div className={`stage ${qrReady ? 'done' : 'active'}`}>
-                      1. Sub-Department QR
+                      1. {employeeTag.subDepartmentId?._id ? 'Sub-Department QR' : 'Department QR'}
                     </div>
                     <div className={`stage ${photoBlob ? 'done' : qrReady ? 'active' : ''}`}>
                       2. Live Human Photo
                     </div>
                   </div>
 
-                  <h3>Step 1: Sub-Department QR Scan</h3>
+                  <h3>
+                    Step 1:{' '}
+                    {employeeTag.subDepartmentId?._id ? 'Sub-Department QR Scan' : 'Department QR Scan'}
+                  </h3>
                   <p className="field-hint" style={{ marginBottom: '0.75rem' }}>
-                    Scan the QR code of <strong>{employeeTag.subDepartmentId?.name || 'your Sub-Department'}</strong>. Step 2 opens automatically once verified.
+                    Scan the QR code of{' '}
+                    <strong>
+                      {employeeTag.subDepartmentId?.name ||
+                        employeeTag.departmentId?.name ||
+                        'your Department'}
+                    </strong>
+                    . Step 2 opens automatically once verified.
                   </p>
 
                   <SubDepartmentQrScanner
                     expectedSubDepartmentId={employeeTag.subDepartmentId?._id || ''}
                     expectedSubDepartmentName={employeeTag.subDepartmentId?.name || ''}
+                    expectedDepartmentId={employeeTag.departmentId?._id || ''}
+                    expectedDepartmentName={employeeTag.departmentId?.name || ''}
                     verifiedData={qrVerifiedData}
                     autoStart={requiresQrStep && !qrVerifiedData}
                     onVerified={(parsed, raw) => {

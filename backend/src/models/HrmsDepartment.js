@@ -10,6 +10,11 @@ const hrmsDepartmentSchema = new mongoose.Schema(
     code: { type: String, trim: true, uppercase: true, default: '' },
     slug: { type: String, required: true, lowercase: true, trim: true },
     headName: { type: String, trim: true, default: '' },
+    headDesignationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'HrmsDesignation',
+      default: null,
+    },
     description: { type: String, trim: true, default: '' },
     geoTag: {
       latitude: { type: Number, min: -90, max: 90, default: null },

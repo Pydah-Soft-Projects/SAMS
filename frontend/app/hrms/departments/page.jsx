@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -6,6 +6,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import PageShell from '@/components/PageShell';
 import WriteAccess from '@/components/WriteAccess';
 import GeoTagFieldSection from '@/components/GeoTagFieldSection';
+import SearchableSelect from '@/components/SearchableSelect';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { useAuth } from '@/components/AuthProvider';
@@ -203,10 +204,13 @@ function DepartmentQrModal({ department, onClose }) {
   );
 }
 
-function DepartmentFormModal({ initialData, onClose, onSaved }) {
+function DepartmentFormModal({ initialData, designations = [], onClose, onSaved }) {
   const isEdit = Boolean(initialData?._id);
   const [name, setName] = useState(initialData?.name || '');
   const [code, setCode] = useState(initialData?.code || '');
+  const [headDesignationId, setHeadDesignationId] = useState(
+    initialData?.headDesignationId?._id || initialData?.headDesignationId || ''
+  );
   const [headName, setHeadName] = useState(initialData?.headName || '');
   const [description, setDescription] = useState(initialData?.description || '');
   const [latitude, setLatitude] = useState(
@@ -249,6 +253,7 @@ function DepartmentFormModal({ initialData, onClose, onSaved }) {
       const payload = {
         name: name.trim(),
         code: code.trim().toUpperCase(),
+        headDesignationId: headDesignationId || null,
         headName: headName.trim(),
         description: description.trim(),
         geoTag: {
@@ -340,12 +345,20 @@ function DepartmentFormModal({ initialData, onClose, onSaved }) {
               </div>
 
               <div className="form-group">
-                <label htmlFor="hrms-dept-head">Department Head</label>
-                <input
-                  id="hrms-dept-head"
-                  value={headName}
-                  onChange={(e) => setHeadName(e.target.value)}
-                  placeholder="Optional head / manager"
+                <label>Department Head (Designation)</label>
+                <SearchableSelect
+                  options={designations.map((desig) => ({
+                    value: desig._id,
+                    label: `${desig.name}${desig.code ? ` (${desig.code})` : ''} · ${desig.requiredManpower ?? 0} req / ${desig.taggedCount ?? 0} tagged`,
+                  }))}
+                  value={headDesignationId}
+                  onChange={(val) => {
+                    setHeadDesignationId(val);
+                    const matched = designations.find((d) => String(d._id) === String(val));
+                    setHeadName(matched ? matched.name : '');
+                  }}
+                  placeholder="Select Head Designation"
+                  emptyValue=""
                 />
               </div>
             </div>
@@ -407,6 +420,7 @@ function HrmsDepartmentsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const [departments, setDepartments] = useState([]);
+  const [designations, setDesignations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -423,8 +437,12 @@ function HrmsDepartmentsContent() {
       if (statusFilter === 'active') params.isActive = 'true';
       if (statusFilter === 'inactive') params.isActive = 'false';
       if (search.trim()) params.search = search.trim();
-      const rows = await api.hrms.departments.list(params);
+      const [rows, desigRows] = await Promise.all([
+        api.hrms.departments.list(params),
+        api.hrms.designations.list({ isActive: 'true' }),
+      ]);
       setDepartments(rows || []);
+      setDesignations(desigRows || []);
     } catch (err) {
       setError(err.message || 'Failed to load HRMS departments');
     } finally {
@@ -562,7 +580,31 @@ function HrmsDepartmentsContent() {
                       )}
                     </td>
                     <td>{dept.code || 'â€”'}</td>
-                    <td>{dept.headName || 'â€”'}</td>
+                    <td>
+                      {dept.headDesignationId?.name || dept.headName ? (
+                        <div>
+                          <span className="badge badge-info">
+                            {dept.headDesignationId?.name || dept.headName}
+                            {dept.headDesignationId?.code ? ` (${dept.headDesignationId.code})` : ''}
+                          </span>
+                          {dept.headDesignationId?.requiredManpower !== undefined && (
+                            <div className="sub-text">
+                              {dept.headDesignationId.requiredManpower} req
+                            </div>
+                          )}
+                        </div>
+                      ) : Array.isArray(dept.mappedHeadDesignations) && dept.mappedHeadDesignations.length > 0 ? (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+                          {dept.mappedHeadDesignations.slice(0, 3).map((d) => (
+                            <span key={d._id} className="badge badge-secondary">
+                              {d.name} ({d.requiredManpower})
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td>
                       {hasGeoTag(dept) ? (
                         <div>
@@ -642,6 +684,7 @@ function HrmsDepartmentsContent() {
       {modalState.open && (
         <DepartmentFormModal
           initialData={modalState.data}
+          designations={designations}
           onClose={() => setModalState({ open: false, data: null })}
           onSaved={(saved, isEdit) => {
             setModalState({ open: false, data: null });

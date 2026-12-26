@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import PageShell from '@/components/PageShell';
 import WriteAccess from '@/components/WriteAccess';
+import SearchableSelect from '@/components/SearchableSelect';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { useAuth } from '@/components/AuthProvider';
@@ -463,40 +464,36 @@ function TagEmployeeModal({
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
               <div className="form-group">
-                <label htmlFor="hrms-tag-dept">HRMS Department</label>
-                <select
-                  id="hrms-tag-dept"
+                <label>HRMS Department</label>
+                <SearchableSelect
+                  options={departments.map((dept) => ({
+                    value: dept._id,
+                    label: `${dept.name}${dept.code ? ` (${dept.code})` : ''}`,
+                  }))}
                   value={departmentId}
-                  onChange={(e) => handleDeptChange(e.target.value)}
-                >
-                  <option value="">All HRMS Departments</option>
-                  {departments.map((dept) => (
-                    <option key={dept._id} value={dept._id}>
-                      {dept.name}{dept.code ? ` (${dept.code})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleDeptChange}
+                  placeholder="All HRMS Departments"
+                  emptyValue=""
+                />
               </div>
 
               <div className="form-group">
-                <label htmlFor="hrms-tag-subdept">Sub Department</label>
-                <select
-                  id="hrms-tag-subdept"
+                <label>Sub Department</label>
+                <SearchableSelect
+                  options={filteredSubs.map((sub) => ({
+                    value: sub._id,
+                    label: `${sub.name}${sub.code ? ` (${sub.code})` : ''}`,
+                  }))}
                   value={subDepartmentId}
-                  onChange={(e) => handleSubChange(e.target.value)}
-                >
-                  <option value="">All Sub Departments</option>
-                  {filteredSubs.map((sub) => (
-                    <option key={sub._id} value={sub._id}>
-                      {sub.name}{sub.code ? ` (${sub.code})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  onChange={handleSubChange}
+                  placeholder="All Sub Departments"
+                  emptyValue=""
+                />
               </div>
             </div>
 
             <div className="form-group">
-              <label htmlFor="hrms-tag-desig">
+              <label>
                 Designation <span style={{ color: 'var(--color-danger)' }}>*</span>
               </label>
               {filteredDesignations.length === 0 ? (
@@ -505,20 +502,16 @@ function TagEmployeeModal({
                   <Link href="/hrms/designations?create=1">Create a designation first</Link>.
                 </p>
               ) : (
-                <select
-                  id="hrms-tag-desig"
+                <SearchableSelect
+                  options={filteredDesignations.map((desig) => ({
+                    value: desig._id,
+                    label: `${desig.name}${desig.code ? ` (${desig.code})` : ''} — ${desig.subDepartmentId?.name || desig.departmentId?.name || 'Direct Dept'} (${desig.taggedCount ?? 0}/${desig.requiredManpower ?? 0} filled)`,
+                  }))}
                   value={designationId}
-                  onChange={(e) => setDesignationId(e.target.value)}
-                >
-                  <option value="">Select Designation</option>
-                  {filteredDesignations.map((desig) => (
-                    <option key={desig._id} value={desig._id}>
-                      {desig.name}
-                      {desig.code ? ` (${desig.code})` : ''} — {desig.subDepartmentId?.name || 'Sub-Dept'} (
-                      {desig.taggedCount ?? 0}/{desig.requiredManpower ?? 0} filled)
-                    </option>
-                  ))}
-                </select>
+                  onChange={setDesignationId}
+                  placeholder="Select Designation"
+                  emptyValue=""
+                />
               )}
               {selectedDesigObj && (
                 <p className="field-hint" style={{ marginTop: 6 }}>
@@ -748,49 +741,49 @@ function HrmsEmployeeTaggingContent() {
             placeholder="Search by employee name, emp no, or email..."
             style={{ flex: '1 1 210px' }}
           />
-          <select
-            value={departmentFilter}
-            onChange={(e) => {
-              setDepartmentFilter(e.target.value);
-              setSubDepartmentFilter('');
-              setDesignationFilter('');
-            }}
-            style={{ width: 'auto', minWidth: '170px' }}
-          >
-            <option value="">All HRMS Departments</option>
-            {departments.map((dept) => (
-              <option key={dept._id} value={dept._id}>
-                {dept.name}{dept.code ? ` (${dept.code})` : ''}
-              </option>
-            ))}
-          </select>
-          <select
-            value={subDepartmentFilter}
-            onChange={(e) => {
-              setSubDepartmentFilter(e.target.value);
-              setDesignationFilter('');
-            }}
-            style={{ width: 'auto', minWidth: '175px' }}
-          >
-            <option value="">All Sub Departments</option>
-            {filterSubOptions.map((sub) => (
-              <option key={sub._id} value={sub._id}>
-                {sub.name}{sub.code ? ` (${sub.code})` : ''}
-              </option>
-            ))}
-          </select>
-          <select
-            value={designationFilter}
-            onChange={(e) => setDesignationFilter(e.target.value)}
-            style={{ width: 'auto', minWidth: '175px' }}
-          >
-            <option value="">All Designations</option>
-            {filterDesigOptions.map((desig) => (
-              <option key={desig._id} value={desig._id}>
-                {desig.name}{desig.code ? ` (${desig.code})` : ''}
-              </option>
-            ))}
-          </select>
+          <div style={{ minWidth: '180px' }}>
+            <SearchableSelect
+              options={departments.map((dept) => ({
+                value: dept._id,
+                label: `${dept.name}${dept.code ? ` (${dept.code})` : ''}`,
+              }))}
+              value={departmentFilter}
+              onChange={(val) => {
+                setDepartmentFilter(val);
+                setSubDepartmentFilter('');
+                setDesignationFilter('');
+              }}
+              placeholder="All HRMS Departments"
+              emptyValue=""
+            />
+          </div>
+          <div style={{ minWidth: '185px' }}>
+            <SearchableSelect
+              options={filterSubOptions.map((sub) => ({
+                value: sub._id,
+                label: `${sub.name}${sub.code ? ` (${sub.code})` : ''}`,
+              }))}
+              value={subDepartmentFilter}
+              onChange={(val) => {
+                setSubDepartmentFilter(val);
+                setDesignationFilter('');
+              }}
+              placeholder="All Sub Departments"
+              emptyValue=""
+            />
+          </div>
+          <div style={{ minWidth: '185px' }}>
+            <SearchableSelect
+              options={filterDesigOptions.map((desig) => ({
+                value: desig._id,
+                label: `${desig.name}${desig.code ? ` (${desig.code})` : ''}`,
+              }))}
+              value={designationFilter}
+              onChange={setDesignationFilter}
+              placeholder="All Designations"
+              emptyValue=""
+            />
+          </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}

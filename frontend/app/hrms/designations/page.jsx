@@ -181,8 +181,13 @@ function DesignationFormModal({
     return map;
   })();
 
-  const [departmentFilter, setDepartmentFilter] = useState(defaultDepartmentId || '');
+  const [departmentFilter, setDepartmentFilter] = useState(
+    defaultDepartmentId || initialData?.departmentId?._id || initialData?.departmentId || ''
+  );
   const [selectedMap, setSelectedMap] = useState(initialSelectedMap);
+  const [directManpower, setDirectManpower] = useState(
+    initialData?.requiredManpower !== undefined ? String(initialData.requiredManpower) : '1'
+  );
   const [name, setName] = useState(initialData?.name || '');
   const [code, setCode] = useState(initialData?.code || '');
   const [description, setDescription] = useState(initialData?.description || '');
@@ -225,6 +230,7 @@ function DesignationFormModal({
       const payload = {
         ...(departmentFilter ? { departmentId: departmentFilter } : {}),
         subDepartmentMappings: entries,
+        ...(entries.length === 0 ? { requiredManpower: Number(directManpower) || 0 } : {}),
         name: name.trim(),
         code: code.trim().toUpperCase(),
         description: description.trim(),
@@ -321,6 +327,26 @@ function DesignationFormModal({
               onChangeManpower={handleChangeManpower}
               maxHeight={185}
             />
+
+            {Object.keys(selectedMap).length === 0 && (
+              <div className="form-group">
+                <label htmlFor="hrms-desig-direct-manpower">
+                  Manpower Required (Direct Department Mapping)
+                </label>
+                <input
+                  id="hrms-desig-direct-manpower"
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={directManpower}
+                  onChange={(e) => setDirectManpower(e.target.value)}
+                  placeholder="0"
+                />
+                <p className="field-hint">
+                  Used when the selected department has no sub-departments.
+                </p>
+              </div>
+            )}
 
             <div className="form-group">
               <label htmlFor="hrms-desig-desc">Description</label>
