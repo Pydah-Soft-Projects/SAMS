@@ -8,7 +8,7 @@ import AdminIcon from '@/components/admin/AdminIcons';
 import { getNavItemsForUser, getUserRoleLabel } from '@/lib/app/navItems';
 import { getGateSession } from '@/lib/gateSession';
 import { buildEntryExitUrl } from '@/lib/entryExit';
-import { isPathActive, isGroupActive } from '@/lib/pathMatcher';
+import { isPathActive, isGroupActive, getActiveChildPath } from '@/lib/pathMatcher';
 
 // Exclude primary items that are on the bottom nav
 const EXCLUDED_PATHS = ['/', '/entry-exit', '/equipment/dashboard', '/registrations'];
@@ -149,7 +149,8 @@ function MobileNavGroup({ item, visibleChildren, pathname, searchParams, router,
         <div className="mobile-drawer__sub-nav">
           {visibleChildren.map((child) => {
             if (child.isSeparator || child.isSection) return null;
-            const childActive = isPathActive(pathname, searchParams, child.path);
+            const childActive =
+            child.path === getActiveChildPath(pathname, searchParams, item.children);
             return (
               <Link
                 key={child.path}

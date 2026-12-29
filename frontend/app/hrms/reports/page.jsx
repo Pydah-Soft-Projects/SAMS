@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import PageShell from '@/components/PageShell';
 import { api } from '@/lib/api/client';
-import { resolvePhotoUrl } from '@/lib/photoUrl';
 
 function todayIstInput() {
   try {
@@ -18,24 +18,11 @@ function todayIstInput() {
   }
 }
 
-function formatTimeIst(iso) {
-  if (!iso) return '—';
-  try {
-    return new Intl.DateTimeFormat('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      timeStyle: 'short',
-    }).format(new Date(iso));
-  } catch {
-    return String(iso);
-  }
-}
-
-export default function HrmsAttendanceReportsPage() {
+export default function HrmsThresholdsReportsPage() {
   const [date, setDate] = useState(todayIstInput);
   const [departmentId, setDepartmentId] = useState('');
   const [subDepartmentId, setSubDepartmentId] = useState('');
   const [search, setSearch] = useState('');
-  const [statusTab, setStatusTab] = useState('all'); // all | qr_active | no_qr | punched
 
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -53,7 +40,7 @@ export default function HrmsAttendanceReportsPage() {
       });
       setReport(data);
     } catch (err) {
-      setError(err.message || 'Failed to load HRMS attendance reports');
+      setError(err.message || 'Failed to load HRMS thresholds report');
     } finally {
       setLoading(false);
     }
@@ -73,28 +60,29 @@ export default function HrmsAttendanceReportsPage() {
   };
 
   const subDepartmentSummary = report?.subDepartmentSummary || [];
-  const allEmployees = report?.employees || [];
-
-  const filteredEmployees = useMemo(() => {
-    if (statusTab === 'qr_active') return allEmployees.filter((e) => e.hasActiveQrEntry);
-    if (statusTab === 'no_qr') return allEmployees.filter((e) => !e.hasActiveQrEntry);
-    if (statusTab === 'punched') return allEmployees.filter((e) => e.hasMarkedPunch);
-    if (statusTab === 'thumb') return allEmployees.filter((e) => e.hasThumbLog);
-    return allEmployees;
-  }, [allEmployees, statusTab]);
 
   return (
     <PageShell
-      title="HRMS Attendance Reports"
-      description="Sub-department configured thresholds, today's active punches, and active QR entry status."
+      title="HRMS Thresholds & Summary"
+      description="Sub-department configured manpower thresholds, actual attendance punches, and active QR entry status."
+      toolbar={
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <Link href="/hrms/reports" className="btn btn-primary btn-sm">
+            Thresholds &amp; Summary
+          </Link>
+          <Link href="/hrms/reports/attendance" className="btn btn-secondary btn-sm">
+            Attendance Summary
+          </Link>
+        </div>
+      }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
         {error && <div className="alert alert-error">{error}</div>}
 
         {/* Filters Toolbar */}
         <div className="card">
-          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'flex-end' }}>
-            <div className="form-group" style={{ marginBottom: 0, minWidth: 160 }}>
+          <div className="hrms-filter-bar">
+            <div className="form-group hrms-filter-bar__field">
               <label htmlFor="hrms-rep-date">Date</label>
               <input
                 id="hrms-rep-date"
@@ -104,7 +92,7 @@ export default function HrmsAttendanceReportsPage() {
               />
             </div>
 
-            <div className="form-group" style={{ marginBottom: 0, minWidth: 180 }}>
+            <div className="form-group hrms-filter-bar__field">
               <label htmlFor="hrms-rep-dept">Department</label>
               <select
                 id="hrms-rep-dept"
@@ -123,7 +111,7 @@ export default function HrmsAttendanceReportsPage() {
               </select>
             </div>
 
-            <div className="form-group" style={{ marginBottom: 0, minWidth: 190 }}>
+            <div className="form-group hrms-filter-bar__field">
               <label htmlFor="hrms-rep-subdept">Sub-Department</label>
               <select
                 id="hrms-rep-subdept"
@@ -139,8 +127,8 @@ export default function HrmsAttendanceReportsPage() {
               </select>
             </div>
 
-            <div className="form-group" style={{ marginBottom: 0, flex: '1 1 220px' }}>
-              <label htmlFor="hrms-rep-search">Search Employee</label>
+            <div className="form-group hrms-filter-bar__field" style={{ flex: '2 1 220px' }}>
+              <label htmlFor="hrms-rep-search">Search Sub-Department / Employee</label>
               <input
                 id="hrms-rep-search"
                 type="text"
@@ -152,7 +140,7 @@ export default function HrmsAttendanceReportsPage() {
 
             <button
               type="button"
-              className="btn-secondary"
+              className="btn btn-secondary"
               onClick={loadReport}
               disabled={loading}
             >
@@ -162,13 +150,7 @@ export default function HrmsAttendanceReportsPage() {
         </div>
 
         {/* Summary KPI Cards */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
-            gap: '1rem',
-          }}
-        >
+        <div className="hrms-kpi-grid">
           <div className="card stat-card">
             <div className="stat-value">{totals.configuredThreshold}</div>
             <div className="stat-label">Configured Threshold</div>
@@ -197,7 +179,12 @@ export default function HrmsAttendanceReportsPage() {
 
         {/* Sub-Department Threshold Summary Table */}
         <div className="card">
-          <h3>Sub-Department Threshold &amp; Attendance Summary</h3>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            <h3 style={{ margin: 0 }}>Sub-Department Threshold &amp; Attendance Summary</h3>
+            <Link href="/hrms/reports/attendance" className="btn btn-secondary btn-sm">
+              View Employee Attendance →
+            </Link>
+          </div>
           {loading ? (
             <p className="text-muted" style={{ marginTop: '0.75rem' }}>Loading summary...</p>
           ) : subDepartmentSummary.length === 0 ? (
@@ -257,156 +244,6 @@ export default function HrmsAttendanceReportsPage() {
                       </tr>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {/* Employee-Level QR Entry & Punch Status */}
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0 }}>Employee Attendance &amp; QR Entry Status</h3>
-            <div className="sub-nav">
-              <button
-                type="button"
-                className={`sub-nav-item ${statusTab === 'all' ? 'active' : ''}`}
-                onClick={() => setStatusTab('all')}
-              >
-                All ({allEmployees.length})
-              </button>
-              <button
-                type="button"
-                className={`sub-nav-item ${statusTab === 'qr_active' ? 'active' : ''}`}
-                onClick={() => setStatusTab('qr_active')}
-              >
-                Active QR Entry ({allEmployees.filter((e) => e.hasActiveQrEntry).length})
-              </button>
-              <button
-                type="button"
-                className={`sub-nav-item ${statusTab === 'no_qr' ? 'active' : ''}`}
-                onClick={() => setStatusTab('no_qr')}
-              >
-                Without QR Entry ({allEmployees.filter((e) => !e.hasActiveQrEntry).length})
-              </button>
-              <button
-                type="button"
-                className={`sub-nav-item ${statusTab === 'punched' ? 'active' : ''}`}
-                onClick={() => setStatusTab('punched')}
-              >
-                Marked Punches ({allEmployees.filter((e) => e.hasMarkedPunch).length})
-              </button>
-              <button
-                type="button"
-                className={`sub-nav-item ${statusTab === 'thumb' ? 'active' : ''}`}
-                onClick={() => setStatusTab('thumb')}
-              >
-                Thumb Logs ({allEmployees.filter((e) => e.hasThumbLog).length})
-              </button>
-            </div>
-          </div>
-
-          {loading ? (
-            <p className="text-muted" style={{ marginTop: '0.75rem' }}>Loading employees...</p>
-          ) : filteredEmployees.length === 0 ? (
-            <div className="empty-state" style={{ marginTop: '0.75rem' }}>
-              <p>No employees match this filter.</p>
-            </div>
-          ) : (
-            <div className="table-scroll" style={{ marginTop: '0.75rem' }}>
-              <table className="reg-table">
-                <thead>
-                  <tr>
-                    <th>Photo</th>
-                    <th>Employee</th>
-                    <th>Sub-Department</th>
-                    <th>Designation / Group</th>
-                    <th>QR Entry</th>
-                    <th>Punch Status</th>
-                    <th>Thumb IN / OUT</th>
-                    <th>Entry Time</th>
-                    <th>Shift / Auto-Out</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredEmployees.map((emp) => (
-                    <tr key={emp._id}>
-                      <td>
-                        {emp.photoPath ? (
-                          <img
-                            src={resolvePhotoUrl(emp.photoPath)}
-                            alt={emp.displayName}
-                            style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }}
-                          />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td>
-                        <div className="name-cell">{emp.displayName}</div>
-                        <div className="sub-text">ID: {emp.employeeId}</div>
-                      </td>
-                      <td>
-                        <div>{emp.subDepartmentName}</div>
-                        <div className="sub-text">{emp.departmentName}</div>
-                      </td>
-                      <td>
-                        <div>{emp.designationName}</div>
-                        {emp.employeeGroupName && (
-                          <div className="sub-text">Group: {emp.employeeGroupName}</div>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`badge ${emp.hasActiveQrEntry ? 'badge-success' : 'badge-danger'}`}>
-                          {emp.hasActiveQrEntry ? 'Active QR Entry' : 'No QR Entry'}
-                        </span>
-                      </td>
-                      <td>
-                        {emp.hasMarkedPunch ? (
-                          <span className={`badge ${emp.latestAction === 'check_in' ? 'badge-success' : 'badge-info'}`}>
-                            {emp.latestAction === 'check_in' ? 'Checked In' : 'Checked Out'}
-                          </span>
-                        ) : (
-                          <span className="badge badge-secondary">Not Marked</span>
-                        )}
-                      </td>
-                      <td>
-                        {emp.hasThumbLog ? (
-                          <div>
-                            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
-                              <span className="badge badge-success">
-                                IN: {formatTimeIst(emp.thumbInTime)}
-                              </span>
-                              {emp.thumbOutTime && (
-                                <span className="badge badge-warning">
-                                  OUT: {formatTimeIst(emp.thumbOutTime)}
-                                </span>
-                              )}
-                            </div>
-                            {(emp.thumbStatus || emp.thumbShiftName) && (
-                              <div className="sub-text">
-                                {emp.thumbStatus ? `${emp.thumbStatus}` : ''}
-                                {emp.thumbStatus && emp.thumbShiftName ? ' · ' : ''}
-                                {emp.thumbShiftName || ''}
-                              </div>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="badge badge-secondary">No Thumb</span>
-                        )}
-                      </td>
-                      <td>{formatTimeIst(emp.entryTime)}</td>
-                      <td>
-                        <div>{emp.shiftName || '—'}</div>
-                        {emp.autoOut && (
-                          <div className="sub-text">
-                            Auto-Out {emp.autoOutStatus === 'completed' ? 'Done' : 'At'}{' '}
-                            {formatTimeIst(emp.autoOutAt)}
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
                 </tbody>
               </table>
             </div>

@@ -115,7 +115,7 @@ function DepartmentQrModal({ department, onClose }) {
             <div>
               <h3 className="reg-details-modal__title">{department.name}</h3>
               <p className="reg-details-modal__sub">
-                {department.code ? `Code: ${department.code} Â· ` : ''}HRMS Department QR Code
+                {department.code ? `Code: ${department.code} · ` : ''}HRMS Department QR Code
               </p>
             </div>
           </div>
@@ -579,7 +579,7 @@ function HrmsDepartmentsContent() {
                         <div className="sub-text">{dept.description}</div>
                       )}
                     </td>
-                    <td>{dept.code || 'â€”'}</td>
+                    <td>{dept.code || '—'}</td>
                     <td>
                       {dept.headDesignationId?.name || dept.headName ? (
                         <div>
@@ -616,7 +616,7 @@ function HrmsDepartmentsContent() {
                             style={{ textDecoration: 'none' }}
                             title="Open in Google Maps"
                           >
-                            {Number(dept.geoTag.latitude).toFixed(4)}, {Number(dept.geoTag.longitude).toFixed(4)} Â· {dept.geoTag.radius || 100}m
+                            {Number(dept.geoTag.latitude).toFixed(4)}, {Number(dept.geoTag.longitude).toFixed(4)} · {dept.geoTag.radius || 100}m
                           </a>
                           {dept.geoTag.address && (
                             <div className="sub-text">{dept.geoTag.address}</div>

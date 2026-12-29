@@ -1,15 +1,19 @@
 import { Router } from 'express';
+import fs from 'fs';
+import path from 'path';
 import mongoose from 'mongoose';
 import QRCode from 'qrcode';
 import HrmsDepartment from '../models/HrmsDepartment.js';
 import HrmsSubDepartment from '../models/HrmsSubDepartment.js';
 import HrmsDesignation from '../models/HrmsDesignation.js';
 import HrmsEmployeeTag from '../models/HrmsEmployeeTag.js';
+import HrmsEmployeeRegistration from '../models/HrmsEmployeeRegistration.js';
 import HrmsApiSource from '../models/HrmsApiSource.js';
 import HrmsAttendanceLog from '../models/HrmsAttendanceLog.js';
+import Registration from '../models/Registration.js';
 import { requireAnyPermission, requirePermission, userHasPermission } from '../middleware/auth.js';
 import { createMulter } from '../utils/storage.js';
-import { isObjectStorageEnabled, uploadPhoto } from '../services/objectStorage.js';
+import { isObjectStorageEnabled, uploadPhoto, deleteStoredObject } from '../services/objectStorage.js';
 import { haversineDistance } from '../services/geoLocationService.js';
 import { todayDateStringIst } from '../utils/istTime.js';
 import {
@@ -17,11 +21,28 @@ import {
   fetchHrmsBiometricAndGroupData,
   findConfiguredHrmsEmployeeById,
   invalidateHrmsSourceCache,
+  listConfiguredHrmsEmployees,
   searchConfiguredHrmsEmployees,
 } from '../services/hrmsPublicApiService.js';
+import {
+  extractFaceEmbedding,
+  compareFaceEmbeddings,
+  searchFaceEmbeddings,
+} from '../services/aiClient.js';
+import {
+  HRMS_FACE_ID_PREFIX,
+  indexHrmsEmployeeRegistration,
+  removeHrmsEmployeeFromFaceIndex,
+} from '../services/faceIndexService.js';
+import { photoUrlFromPath } from '../utils/displayInfo.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 const router = Router();
+
+const upload = createMulter('hrms-employees', (req, file) => {
+  const empId = String(req.params.hrmsEmployeeId || 'emp').replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${empId}-${Date.now()}${path.extname(file.originalname) || '.jpg'}`;
+});
 
 function slugify(name) {
   return String(name || '')
@@ -1860,7 +1881,7 @@ router.get(
       }
       await syncAutoOutStatusForToday(tag._id, today);
 
-      const [geoTarget, todayLogs, biometricData] = await Promise.all([
+      const [geoTarget, todayLogs, biometricData, frsDoc] = await Promise.all([
         Promise.resolve(resolveDepartmentGeoTarget(tag)),
         HrmsAttendanceLog.find({
           hrmsTagId: tag._id,
@@ -1869,6 +1890,9 @@ router.get(
           .sort({ markedAt: -1 })
           .lean(),
         fetchHrmsBiometricAndGroupData({ tag, date: today }),
+        HrmsEmployeeRegistration.findOne({ hrmsEmployeeId: tag.hrmsEmployeeId })
+          .select('photoPath frsStatus registeredAt')
+          .lean(),
       ]);
 
       return res.json({
@@ -1878,6 +1902,14 @@ router.get(
         geoTarget,
         todayLogs,
         taggedEmployees: [],
+        frsRegistration: frsDoc
+          ? {
+              registered: frsDoc.frsStatus === 'verified' && Boolean(frsDoc.photoPath),
+              frsStatus: frsDoc.frsStatus,
+              photoUrl: frsDoc.photoPath ? photoUrlFromPath(frsDoc.photoPath) : null,
+              registeredAt: frsDoc.registeredAt || null,
+            }
+          : { registered: false, frsStatus: 'unregistered', photoUrl: null, registeredAt: null },
         ...biometricData,
       });
     }
@@ -1896,7 +1928,7 @@ router.get(
       await syncAutoOutStatusForToday(selectedTag._id, today);
     }
 
-    const [geoTarget, todayLogs, biometricData] = selectedTag
+    const [geoTarget, todayLogs, biometricData, frsDoc] = selectedTag
       ? await Promise.all([
           Promise.resolve(resolveDepartmentGeoTarget(selectedTag)),
           HrmsAttendanceLog.find({
@@ -1906,6 +1938,9 @@ router.get(
             .sort({ markedAt: -1 })
             .lean(),
           fetchHrmsBiometricAndGroupData({ tag: selectedTag, date: today }),
+          HrmsEmployeeRegistration.findOne({ hrmsEmployeeId: selectedTag.hrmsEmployeeId })
+            .select('photoPath frsStatus registeredAt')
+            .lean(),
         ])
       : [
           null,
@@ -1919,6 +1954,7 @@ router.get(
             shiftSource: '',
             autoCalculatedShift: null,
           },
+          null,
         ];
 
     return res.json({
@@ -1928,6 +1964,14 @@ router.get(
       geoTarget,
       todayLogs,
       taggedEmployees,
+      frsRegistration: frsDoc
+        ? {
+            registered: frsDoc.frsStatus === 'verified' && Boolean(frsDoc.photoPath),
+            frsStatus: frsDoc.frsStatus,
+            photoUrl: frsDoc.photoPath ? photoUrlFromPath(frsDoc.photoPath) : null,
+            registeredAt: frsDoc.registeredAt || null,
+          }
+        : { registered: false, frsStatus: 'unregistered', photoUrl: null, registeredAt: null },
       ...biometricData,
     });
   })
@@ -1956,6 +2000,7 @@ router.get(
       .lean();
 
     res.json(logs);
+
   })
 );
 
@@ -2431,7 +2476,389 @@ router.get(
         departments,
         subDepartments: subDepartments.map((s) => ({ _id: s._id, name: s.name, code: s.code })),
       },
+
     });
+  })
+);
+
+
+// ─── HRMS Employee Register (Division / Department + Photo Capture + FRS) ────
+
+function cleanupTempFile(file) {
+  if (file?.path && fs.existsSync(file.path)) {
+    try {
+      fs.unlinkSync(file.path);
+    } catch {
+      // ignore cleanup error
+    }
+  }
+}
+
+async function deleteStoredPhotoIfAny(photoPath) {
+  if (!photoPath) return;
+  try {
+    if (photoPath.includes('cloudinary.com') || photoPath.includes('amazonaws.com')) {
+      await deleteStoredObject(photoPath);
+    } else if (fs.existsSync(photoPath)) {
+      fs.unlinkSync(photoPath);
+    }
+  } catch (err) {
+    console.error('Failed to delete old HRMS employee photo:', err.message);
+  }
+}
+
+function serializeHrmsRegistration(reg) {
+  if (!reg) return null;
+  return {
+    _id: reg._id,
+    hrmsEmployeeId: reg.hrmsEmployeeId,
+    employeeId: reg.employeeId,
+    displayName: reg.displayName,
+    email: reg.email,
+    division: reg.division,
+    department: reg.department,
+    designation: reg.designation,
+    sourceId: reg.sourceId,
+    sourceName: reg.sourceName,
+    photoUrl: photoUrlFromPath(reg.photoPath),
+    frsStatus: reg.frsStatus,
+    registeredAt: reg.registeredAt,
+    updatedAt: reg.updatedAt,
+  };
+}
+
+router.get(
+  '/employee-register/employees',
+  requireAnyPermission(['hrms', 'hrms_employee_register', 'hrms_employee_tagging'], 'read'),
+  asyncHandler(async (req, res) => {
+    const sourceId = req.query.sourceId ? String(req.query.sourceId) : '';
+    if (sourceId && !mongoose.Types.ObjectId.isValid(sourceId)) {
+      return res.status(400).json({ error: 'Invalid sourceId filter' });
+    }
+    const division = String(req.query.division || '').trim();
+    const department = String(req.query.department || '').trim();
+    const search = String(req.query.search || '').trim();
+    const status = String(req.query.status || 'all').trim().toLowerCase();
+
+    const [{ employees, divisions, departments, sources }, registrations] = await Promise.all([
+      listConfiguredHrmsEmployees({ sourceId, division, department, search }),
+      HrmsEmployeeRegistration.find({}).select('-faceEmbedding').lean(),
+    ]);
+
+    const regMap = new Map(registrations.map((r) => [String(r.hrmsEmployeeId), r]));
+
+    const merged = employees.map((emp) => {
+      const reg = regMap.get(String(emp._id));
+      const divisionLabel = emp.hrmsDivision || emp.sourceName || '';
+      return {
+        ...emp,
+        division: divisionLabel,
+        department: emp.hrmsDepartment || '',
+        designation: emp.hrmsDesignation || '',
+        isRegistered: Boolean(reg && reg.frsStatus === 'verified' && reg.photoPath),
+        frsStatus: reg?.frsStatus || 'unregistered',
+        photoUrl: reg?.photoPath ? photoUrlFromPath(reg.photoPath) : null,
+        registeredAt: reg?.registeredAt || null,
+        registrationId: reg?._id || null,
+      };
+    });
+
+    const registeredCount = merged.filter((e) => e.isRegistered).length;
+    const filtered =
+      status === 'registered'
+        ? merged.filter((e) => e.isRegistered)
+        : status === 'unregistered'
+          ? merged.filter((e) => !e.isRegistered)
+          : merged;
+
+    res.json({
+      employees: filtered,
+      divisions,
+      departments,
+      sources,
+      summary: {
+        total: merged.length,
+        registered: registeredCount,
+        unregistered: merged.length - registeredCount,
+      },
+    });
+  })
+);
+
+router.post(
+  '/employee-register/identify-face',
+  requireAnyPermission(['hrms', 'hrms_employee_register', 'hrms_employee_tagging'], 'read'),
+  upload.single('photo'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Photo is required' });
+
+    const imageBuffer = req.file.buffer || fs.readFileSync(req.file.path);
+    try {
+      const { embedding, face_detected } = await extractFaceEmbedding(
+        imageBuffer,
+        req.file.filename || req.file.originalname,
+        req.file.mimetype
+      );
+
+      if (!face_detected || !embedding?.length) {
+        return res.status(400).json({ error: 'No face detected in the photo. Please retake.' });
+      }
+
+      const MATCH_THRESHOLD = parseFloat(process.env.FACE_MATCH_THRESHOLD || '0.42');
+      const searchResult = await searchFaceEmbeddings(embedding, {
+        topK: 5,
+        threshold: MATCH_THRESHOLD,
+      });
+
+      const hrmsMatches = (searchResult.matches || []).filter(
+        (m) => typeof m?.id === 'string' && m.id.startsWith(HRMS_FACE_ID_PREFIX)
+      );
+
+      const candidates = [];
+      for (const m of hrmsMatches) {
+        const regId = m.id.slice(HRMS_FACE_ID_PREFIX.length);
+        if (!mongoose.Types.ObjectId.isValid(regId)) continue;
+        const reg = await HrmsEmployeeRegistration.findById(regId).select('-faceEmbedding').lean();
+        if (!reg) continue;
+        candidates.push({
+          ...serializeHrmsRegistration(reg),
+          similarity: m.similarity,
+        });
+      }
+
+      const best = candidates[0] || null;
+      res.json({
+        matched: Boolean(best && best.similarity >= MATCH_THRESHOLD),
+        similarity: best?.similarity ?? 0,
+        threshold: MATCH_THRESHOLD,
+        employee: best,
+        candidates,
+      });
+    } finally {
+      cleanupTempFile(req.file);
+    }
+  })
+);
+
+router.post(
+  '/employee-register/:hrmsEmployeeId/photo',
+  requireAnyPermission(['hrms_employee_register', 'hrms_employee_tagging'], 'write'),
+  upload.single('photo'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Photo is required' });
+
+    const hrmsEmployeeId = String(req.params.hrmsEmployeeId || '').trim();
+    const sourceId = req.body.sourceId ? String(req.body.sourceId) : '';
+    const force = String(req.body.force || '').toLowerCase() === 'true';
+
+    const employee = await findConfiguredHrmsEmployeeById(hrmsEmployeeId, sourceId);
+    if (!employee) {
+      cleanupTempFile(req.file);
+      return res.status(404).json({ error: 'Active HRMS employee not found in configured API sources' });
+    }
+
+    const imageBuffer = req.file.buffer || fs.readFileSync(req.file.path);
+    let embedding;
+    let face_detected;
+    try {
+      ({ embedding, face_detected } = await extractFaceEmbedding(
+        imageBuffer,
+        req.file.filename || req.file.originalname,
+        req.file.mimetype
+      ));
+    } catch (err) {
+      cleanupTempFile(req.file);
+      throw err;
+    }
+
+    if (!face_detected || !embedding?.length) {
+      cleanupTempFile(req.file);
+      return res.status(400).json({ error: 'No face detected in the photo. Please retake.' });
+    }
+
+    const existing = await HrmsEmployeeRegistration.findOne({ hrmsEmployeeId: employee._id });
+    const ownFaceIndexId = existing ? `${HRMS_FACE_ID_PREFIX}${existing._id.toString()}` : null;
+
+    if (!force) {
+      try {
+        const MATCH_THRESHOLD = parseFloat(process.env.FACE_MATCH_THRESHOLD || '0.42');
+        const dupResult = await searchFaceEmbeddings(embedding, {
+          topK: 3,
+          threshold: MATCH_THRESHOLD,
+        });
+        const otherMatches = (dupResult.matches || []).filter(
+          (m) => m?.id && (!ownFaceIndexId || m.id !== ownFaceIndexId)
+        );
+        if (otherMatches.length > 0) {
+          const duplicates = [];
+          for (const m of otherMatches) {
+            if (typeof m.id === 'string' && m.id.startsWith(HRMS_FACE_ID_PREFIX)) {
+              const id = m.id.slice(HRMS_FACE_ID_PREFIX.length);
+              const hrmsDoc = mongoose.Types.ObjectId.isValid(id)
+                ? await HrmsEmployeeRegistration.findById(id).select('-faceEmbedding').lean()
+                : null;
+              if (hrmsDoc) {
+                duplicates.push({
+                  type: 'hrms_employee',
+                  displayName: hrmsDoc.displayName,
+                  employeeId: hrmsDoc.employeeId,
+                  division: hrmsDoc.division,
+                  department: hrmsDoc.department,
+                  photoUrl: photoUrlFromPath(hrmsDoc.photoPath),
+                  matchScore: m.similarity,
+                });
+              }
+            } else if (mongoose.Types.ObjectId.isValid(m.id)) {
+              const regDoc = await Registration.findById(m.id)
+                .populate('roleId', 'name')
+                .select('-faceEmbedding')
+                .lean();
+              if (regDoc) {
+                duplicates.push({
+                  type: 'registration',
+                  displayName: regDoc.displayName || 'Registered Person',
+                  employeeId: regDoc.registrationCode || '',
+                  department: regDoc.roleId?.name || '',
+                  photoUrl: photoUrlFromPath(regDoc.photoPath),
+                  matchScore: m.similarity,
+                });
+              }
+            }
+          }
+          if (duplicates.length > 0) {
+            cleanupTempFile(req.file);
+            return res.status(409).json({
+              error: 'This face matches an already registered person/employee.',
+              duplicates,
+            });
+          }
+        }
+      } catch (err) {
+        console.error('HRMS duplicate face check error:', err.message);
+      }
+    }
+
+    if (existing?.photoPath) {
+      await deleteStoredPhotoIfAny(existing.photoPath);
+    }
+
+    let photoUrl;
+    if (isObjectStorageEnabled()) {
+      const filename = `hrms-${employee._id}-${Date.now()}.jpg`;
+      const result = await uploadPhoto(
+        imageBuffer,
+        'hrms-employees',
+        filename,
+        req.file.mimetype || 'image/jpeg'
+      );
+      photoUrl = result.url;
+      cleanupTempFile(req.file);
+    } else {
+      photoUrl = req.file.path;
+    }
+
+    const divisionLabel = employee.hrmsDivision || employee.sourceName || '';
+    const updated = await HrmsEmployeeRegistration.findOneAndUpdate(
+      { hrmsEmployeeId: employee._id },
+      {
+        $set: {
+          hrmsEmployeeId: employee._id,
+          employeeId: employee.employeeId || '',
+          displayName: employee.displayName,
+          email: employee.email || '',
+          division: divisionLabel,
+          department: employee.hrmsDepartment || '',
+          designation: employee.hrmsDesignation || '',
+          sourceId:
+            employee.sourceId && mongoose.Types.ObjectId.isValid(employee.sourceId)
+              ? employee.sourceId
+              : null,
+          sourceName: employee.sourceName || '',
+          photoPath: photoUrl,
+          faceEmbedding: embedding,
+          frsStatus: 'verified',
+          registeredBy: req.user?._id || null,
+          registeredAt: new Date(),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+
+    try {
+      await indexHrmsEmployeeRegistration(updated);
+    } catch (err) {
+      console.error('Failed to index HRMS employee face:', err.message);
+    }
+
+    res.json({
+      registration: serializeHrmsRegistration(updated),
+      photoUrl: photoUrlFromPath(updated.photoPath),
+    });
+  })
+);
+
+router.post(
+  '/employee-register/:hrmsEmployeeId/validate-face',
+  requireAnyPermission(['hrms', 'hrms_employee_register', 'hrms_employee_tagging', 'hrms_mark_attendance'], 'read'),
+  upload.single('photo'),
+  asyncHandler(async (req, res) => {
+    if (!req.file) return res.status(400).json({ error: 'Photo is required' });
+
+    const hrmsEmployeeId = String(req.params.hrmsEmployeeId || '').trim();
+    const registration = await HrmsEmployeeRegistration.findOne({ hrmsEmployeeId }).lean();
+    if (!registration || !registration.faceEmbedding?.length) {
+      cleanupTempFile(req.file);
+      return res.status(400).json({
+        error: 'This employee does not have a registered FRS photo yet. Capture and save their photo first.',
+      });
+    }
+
+    const imageBuffer = req.file.buffer || fs.readFileSync(req.file.path);
+    try {
+      const { embedding, face_detected } = await extractFaceEmbedding(
+        imageBuffer,
+        req.file.filename || req.file.originalname,
+        req.file.mimetype
+      );
+
+      if (!face_detected || !embedding?.length) {
+        return res.status(400).json({ error: 'No face detected in the photo. Please retake.' });
+      }
+
+      const MATCH_THRESHOLD = parseFloat(process.env.FACE_MATCH_THRESHOLD || '0.42');
+      const result = await compareFaceEmbeddings(registration.faceEmbedding, embedding);
+      const similarity = Number(result?.similarity ?? 0);
+
+      res.json({
+        matched: similarity >= MATCH_THRESHOLD,
+        similarity,
+        threshold: MATCH_THRESHOLD,
+        employee: serializeHrmsRegistration(registration),
+      });
+    } finally {
+      cleanupTempFile(req.file);
+    }
+  })
+);
+
+router.delete(
+  '/employee-register/:hrmsEmployeeId',
+  requireAnyPermission(['hrms_employee_register', 'hrms_employee_tagging'], 'write'),
+  asyncHandler(async (req, res) => {
+    const hrmsEmployeeId = String(req.params.hrmsEmployeeId || '').trim();
+    const deleted = await HrmsEmployeeRegistration.findOneAndDelete({ hrmsEmployeeId });
+    if (!deleted) {
+      return res.status(404).json({ error: 'Employee FRS registration not found' });
+    }
+
+    await deleteStoredPhotoIfAny(deleted.photoPath);
+    try {
+      await removeHrmsEmployeeFromFaceIndex(deleted._id);
+    } catch (err) {
+      console.error('Failed to remove HRMS employee from face index:', err.message);
+    }
+
+    res.json({ message: 'Employee FRS registration removed' });
   })
 );
 

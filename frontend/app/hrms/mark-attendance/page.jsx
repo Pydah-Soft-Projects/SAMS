@@ -52,6 +52,8 @@ export default function HrmsMarkAttendancePage() {
   const [qrVerifiedData, setQrVerifiedData] = useState(null);
   const [qrRawPayload, setQrRawPayload] = useState('');
   const [photoBlob, setPhotoBlob] = useState(null);
+  const [frsValidating, setFrsValidating] = useState(false);
+  const [frsResult, setFrsResult] = useState(null);
   const [action, setAction] = useState('check_in');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -142,9 +144,42 @@ export default function HrmsMarkAttendancePage() {
   const isWithinGeoFence =
     distanceMeters !== null && geoTarget ? distanceMeters <= geoTarget.radius : false;
 
-  const handlePhotoCapture = useCallback((blob) => {
-    setPhotoBlob(blob);
-  }, []);
+  const handlePhotoCapture = useCallback(
+    async (blob) => {
+      setPhotoBlob(blob);
+      setFrsResult(null);
+      if (!blob || !employeeTag?.hrmsEmployeeId) return;
+
+      if (!context?.frsRegistration?.registered) {
+        setFrsResult({
+          status: 'unregistered',
+          message: 'No HRMS FRS photo registered for this employee yet.',
+        });
+        return;
+      }
+
+      setFrsValidating(true);
+      try {
+        const res = await api.hrms.employeeRegister.validateFace(employeeTag.hrmsEmployeeId, blob);
+        setFrsResult({
+          status: res.matched ? 'matched' : 'mismatch',
+          similarity: res.similarity,
+          threshold: res.threshold,
+          message: res.matched
+            ? `HRMS FRS Matched (${Math.round((res.similarity || 0) * 100)}%)`
+            : `HRMS FRS Not Matched (${Math.round((res.similarity || 0) * 100)}% — Threshold ${Math.round((res.threshold || 0.42) * 100)}%)`,
+        });
+      } catch (err) {
+        setFrsResult({
+          status: 'error',
+          message: err.message || 'Failed to validate face against HRMS FRS.',
+        });
+      } finally {
+        setFrsValidating(false);
+      }
+    },
+    [employeeTag?.hrmsEmployeeId, context?.frsRegistration?.registered]
+  );
 
   const requiresQrStep = action === 'check_in';
   const qrReady =
@@ -216,6 +251,7 @@ export default function HrmsMarkAttendancePage() {
         `${action === 'check_in' ? 'Check-In' : 'Check-Out'} marked successfully (${res.distanceMeters}m from ${res.targetName}).${autoOutNote}`
       );
       setPhotoBlob(null);
+      setFrsResult(null);
       setQrVerifiedData(null);
       setQrRawPayload('');
       setNotes('');
@@ -297,6 +333,27 @@ export default function HrmsMarkAttendancePage() {
                     <div>
                       <span className="text-muted">Designation: </span>
                       <strong>{employeeTag.designationId?.name || '—'}</strong>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
+                      <span className="text-muted">HRMS FRS: </span>
+                      {context?.frsRegistration?.registered ? (
+                        <span className="badge badge-success">FRS Registered</span>
+                      ) : (
+                        <span className="badge badge-warning">FRS Not Registered</span>
+                      )}
+                      {context?.frsRegistration?.photoUrl && (
+                        <img
+                          src={resolvePhotoUrl(context.frsRegistration.photoUrl)}
+                          alt={employeeTag.displayName}
+                          style={{
+                            width: 28,
+                            height: 28,
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        />
+                      )}
                     </div>
                   </div>
                 </div>
@@ -479,6 +536,7 @@ export default function HrmsMarkAttendancePage() {
                       setQrVerifiedData(null);
                       setQrRawPayload('');
                       setPhotoBlob(null);
+                      setFrsResult(null);
                     }}
                   />
 
@@ -492,13 +550,43 @@ export default function HrmsMarkAttendancePage() {
                   </p>
 
                   {qrReady ? (
-                    <CameraCapture
-                      onCapture={handlePhotoCapture}
-                      label="Capture Live Photo"
-                      autoStart={true}
-                      defaultFacingMode="user"
-                      requireHumanLiveness={true}
-                    />
+                    <>
+                      <CameraCapture
+                        onCapture={handlePhotoCapture}
+                        label="Capture Live Photo"
+                        autoStart={true}
+                        defaultFacingMode="user"
+                        requireHumanLiveness={true}
+                      />
+
+                      {frsValidating && (
+                        <div className="alert alert-info" style={{ marginTop: '0.75rem' }}>
+                          Validating face against HRMS FRS...
+                        </div>
+                      )}
+
+                      {!frsValidating && frsResult && (
+                        <div
+                          className={`alert ${
+                            frsResult.status === 'matched'
+                              ? 'alert-success'
+                              : frsResult.status === 'unregistered'
+                                ? 'alert-warning'
+                                : 'alert-error'
+                          }`}
+                          style={{ marginTop: '0.75rem' }}
+                        >
+                          <strong>
+                            {frsResult.status === 'matched'
+                              ? 'FRS Verification Success: '
+                              : frsResult.status === 'unregistered'
+                                ? 'FRS Not Registered: '
+                                : 'FRS Verification Failed: '}
+                          </strong>
+                          {frsResult.message}
+                        </div>
+                      )}
+                    </>
                   ) : (
                     <div className="empty-state" style={{ padding: '1.5rem' }}>
                       <p style={{ margin: 0 }}>Waiting for Step 1 (Sub-Department QR scan)...</p>
@@ -531,7 +619,16 @@ export default function HrmsMarkAttendancePage() {
                   <button
                     type="submit"
                     className="btn-primary btn-block"
-                    disabled={submitting || !qrReady || !photoBlob || !gps || !geoTarget || !isWithinGeoFence}
+                    disabled={
+                      submitting ||
+                      frsValidating ||
+                      frsResult?.status === 'mismatch' ||
+                      !qrReady ||
+                      !photoBlob ||
+                      !gps ||
+                      !geoTarget ||
+                      !isWithinGeoFence
+                    }
                   >
                     {submitting
                       ? 'Marking Attendance...'

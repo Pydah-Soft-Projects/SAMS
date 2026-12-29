@@ -4,6 +4,7 @@ import { GATE_EVENT_TYPES, SCAN_TYPES } from '../constants/index.js';
 const gateLogSchema = new mongoose.Schema(
   {
     registrationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Registration' },
+    hrmsEmployeeRegistrationId: { type: mongoose.Schema.Types.ObjectId, ref: 'HrmsEmployeeRegistration' },
     roleId: { type: mongoose.Schema.Types.ObjectId, ref: 'Role' },
     divisionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Division' },
     departmentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Department' },
@@ -35,6 +36,7 @@ const gateLogSchema = new mongoose.Schema(
 gateLogSchema.index({ scannedBy: 1, createdAt: -1 });
 
 gateLogSchema.index({ registrationId: 1, createdAt: -1 });
+gateLogSchema.index({ hrmsEmployeeRegistrationId: 1, createdAt: -1 });
 gateLogSchema.index({ eventType: 1, createdAt: -1 });
 gateLogSchema.index({ divisionId: 1, createdAt: -1 });
 gateLogSchema.index({ departmentId: 1, createdAt: -1 });

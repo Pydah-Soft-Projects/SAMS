@@ -524,6 +524,7 @@ async function findFaceDuplicates(embedding, excludeId) {
 
   const results = [];
   for (const match of matches) {
+    if (!mongoose.Types.ObjectId.isValid(match.id)) continue;
     const candidate = await Registration.findById(match.id)
       .populate('roleId', 'name')
       .select('-faceEmbedding');

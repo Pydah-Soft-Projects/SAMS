@@ -239,6 +239,7 @@ export const PERMISSION_MODULES = {
   HRMS_SUB_DEPARTMENTS: 'hrms_sub_departments',
   HRMS_DESIGNATIONS: 'hrms_designations',
   HRMS_EMPLOYEE_TAGGING: 'hrms_employee_tagging',
+  HRMS_EMPLOYEE_REGISTER: 'hrms_employee_register',
   HRMS_SETTINGS: 'hrms_settings',
   HRMS_MARK_ATTENDANCE: 'hrms_mark_attendance',
 };
@@ -278,6 +279,7 @@ export const PERMISSION_LABELS = {
   hrms_sub_departments: 'HRMS Sub Departments',
   hrms_designations: 'HRMS Designations',
   hrms_employee_tagging: 'HRMS Employee Tagging',
+  hrms_employee_register: 'HRMS Employee Register',
   hrms_settings: 'HRMS Settings',
   hrms_mark_attendance: 'HRMS Mark Attendance',
 };

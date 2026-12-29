@@ -28,12 +28,37 @@ export async function seedDefaultHrmsApiSource() {
   return { seeded: true };
 }
 
+function extractNameField(value) {
+  if (!value) return '';
+  if (typeof value === 'object') {
+    return String(value.name || value.label || value.title || '').trim();
+  }
+  return String(value).trim();
+}
+
 function normalizeEmployeeRecord(raw, source) {
   const id = raw?._id ?? raw?.id ?? raw?.emp_no ?? raw?.empNo ?? '';
   const empNo = raw?.emp_no ?? raw?.empNo ?? raw?.employeeId ?? raw?.employee_id ?? '';
   const displayName = raw?.employee_name ?? raw?.name ?? raw?.displayName ?? '';
   const email = raw?.email ?? '';
-  const hrmsDepartment = raw?.departmentName ?? raw?.department_name ?? raw?.department ?? '';
+  const phone = raw?.phone ?? raw?.mobile ?? raw?.phoneNumber ?? raw?.contact ?? '';
+  const hrmsDivision =
+    extractNameField(raw?.divisionName) ||
+    extractNameField(raw?.division_name) ||
+    extractNameField(raw?.division) ||
+    extractNameField(raw?.unitName) ||
+    extractNameField(raw?.unit) ||
+    '';
+  const hrmsDepartment =
+    extractNameField(raw?.departmentName) ||
+    extractNameField(raw?.department_name) ||
+    extractNameField(raw?.department) ||
+    '';
+  const hrmsDesignation =
+    extractNameField(raw?.designationName) ||
+    extractNameField(raw?.designation_name) ||
+    extractNameField(raw?.designation) ||
+    '';
   const isActive =
     raw?.isActive !== undefined
       ? Boolean(raw.isActive)
@@ -57,7 +82,10 @@ function normalizeEmployeeRecord(raw, source) {
     employeeId: String(empNo).trim(),
     displayName: String(displayName).trim(),
     email: String(email).trim().toLowerCase(),
+    phone: String(phone).trim(),
+    hrmsDivision,
     hrmsDepartment: String(hrmsDepartment).trim(),
+    hrmsDesignation,
     employeeGroupName,
     employeeGroupCode,
     shifts,
@@ -168,7 +196,7 @@ export async function searchConfiguredHrmsEmployees(search, excludeIds = [], sou
   for (const emp of allEmployees) {
     if (excluded.has(emp._id)) continue;
     if (query) {
-      const hay = `${emp.displayName} ${emp.employeeId} ${emp.email} ${emp.hrmsDepartment} ${emp.sourceName}`.toLowerCase();
+      const hay = `${emp.displayName} ${emp.employeeId} ${emp.email} ${emp.hrmsDivision} ${emp.hrmsDepartment} ${emp.sourceName}`.toLowerCase();
       if (!hay.includes(query)) continue;
     }
     matched.push(emp);
@@ -176,6 +204,73 @@ export async function searchConfiguredHrmsEmployees(search, excludeIds = [], sou
   }
 
   return matched;
+}
+
+export async function listConfiguredHrmsEmployees({ sourceId = '', division = '', department = '', search = '' } = {}) {
+  const filter = { isActive: true };
+  if (sourceId) filter._id = sourceId;
+
+  const sources = await HrmsApiSource.find(filter).sort({ createdAt: 1 }).lean();
+  if (sources.length === 0) {
+    const error = new Error('No active HRMS API sources configured. Add one in HRMS Settings.');
+    error.status = 400;
+    throw error;
+  }
+
+  const settled = await Promise.allSettled(sources.map((src) => fetchEmployeesFromSource(src)));
+  const allEmployees = [];
+  const errors = [];
+
+  for (const result of settled) {
+    if (result.status === 'fulfilled') {
+      allEmployees.push(...result.value);
+    } else {
+      errors.push(result.reason?.message || 'Failed to reach HRMS API source');
+    }
+  }
+
+  if (allEmployees.length === 0 && errors.length > 0) {
+    const error = new Error(errors[0]);
+    error.status = 502;
+    throw error;
+  }
+
+  const divisionSet = new Set();
+  const departmentSet = new Set();
+  for (const emp of allEmployees) {
+    const div = emp.hrmsDivision || emp.sourceName || '';
+    if (div) divisionSet.add(div);
+    if (emp.hrmsDepartment) departmentSet.add(emp.hrmsDepartment);
+  }
+
+  const divFilter = String(division || '').trim().toLowerCase();
+  const deptFilter = String(department || '').trim().toLowerCase();
+  const query = String(search || '').trim().toLowerCase();
+
+  const employees = allEmployees.filter((emp) => {
+    const empDiv = (emp.hrmsDivision || emp.sourceName || '').toLowerCase();
+    const empDept = (emp.hrmsDepartment || '').toLowerCase();
+    if (divFilter && empDiv !== divFilter) return false;
+    if (deptFilter && empDept !== deptFilter) return false;
+    if (query) {
+      const hay = `${emp.employeeId} ${emp.displayName} ${emp.email} ${emp.hrmsDivision} ${emp.hrmsDepartment} ${emp.sourceName}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  employees.sort((a, b) => {
+    const aKey = a.employeeId || a.displayName;
+    const bKey = b.employeeId || b.displayName;
+    return aKey.localeCompare(bKey, undefined, { numeric: true, sensitivity: 'base' });
+  });
+
+  return {
+    employees,
+    divisions: Array.from(divisionSet).sort((a, b) => a.localeCompare(b)),
+    departments: Array.from(departmentSet).sort((a, b) => a.localeCompare(b)),
+    sources: sources.map((s) => ({ _id: String(s._id), name: s.name })),
+  };
 }
 
 export async function findConfiguredHrmsEmployeeById(

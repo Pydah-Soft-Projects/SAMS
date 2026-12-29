@@ -50,3 +50,17 @@ export function isGroupActive(pathname, searchParams, item) {
   }
   return false;
 }
+
+/**
+ * Among sibling nav children, return the most specific matching child path
+ * so parent routes (e.g. /hrms/reports) don't stay highlighted alongside
+ * nested child routes (e.g. /hrms/reports/attendance).
+ */
+export function getActiveChildPath(pathname, searchParams, children = []) {
+  const matches = (children || []).filter(
+    (c) => !c.isSeparator && !c.isSection && c.path && isPathActive(pathname, searchParams, c.path)
+  );
+  if (matches.length <= 1) return matches[0]?.path || null;
+  matches.sort((a, b) => b.path.split('?')[0].length - a.path.split('?')[0].length);
+  return matches[0]?.path || null;
+}

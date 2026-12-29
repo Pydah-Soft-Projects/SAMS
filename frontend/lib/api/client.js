@@ -748,6 +748,39 @@ export const api = {
       update: (id, data) => request(`/hrms/employee-tags/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
       delete: (id) => request(`/hrms/employee-tags/${id}`, { method: 'DELETE' }),
     },
+    employeeRegister: {
+      listEmployees: (params = {}) => request(`/hrms/employee-register/employees${toQuery(params)}`),
+      uploadPhoto: (hrmsEmployeeId, photoBlob, { sourceId = '', force = false } = {}) => {
+        const form = new FormData();
+        form.append('photo', photoBlob, 'employee-frs.jpg');
+        if (sourceId) form.append('sourceId', sourceId);
+        if (force) form.append('force', 'true');
+        return request(`/hrms/employee-register/${encodeURIComponent(hrmsEmployeeId)}/photo`, {
+          method: 'POST',
+          body: form,
+        });
+      },
+      validateFace: (hrmsEmployeeId, photoBlob) => {
+        const form = new FormData();
+        form.append('photo', photoBlob, 'validate-frs.jpg');
+        return request(`/hrms/employee-register/${encodeURIComponent(hrmsEmployeeId)}/validate-face`, {
+          method: 'POST',
+          body: form,
+        });
+      },
+      identifyFace: (photoBlob) => {
+        const form = new FormData();
+        form.append('photo', photoBlob, 'identify-frs.jpg');
+        return request('/hrms/employee-register/identify-face', {
+          method: 'POST',
+          body: form,
+        });
+      },
+      deleteRegistration: (hrmsEmployeeId) =>
+        request(`/hrms/employee-register/${encodeURIComponent(hrmsEmployeeId)}`, {
+          method: 'DELETE',
+        }),
+    },
     settings: {
       listSources: () => request('/hrms/settings/sources'),
       createSource: (data) => request('/hrms/settings/sources', { method: 'POST', body: JSON.stringify(data) }),

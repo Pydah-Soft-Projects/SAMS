@@ -61,7 +61,7 @@ function applyResult(res, setResult, setSessionState, setDayPass, setError, setR
     setRecentLogs((prev) => [
       {
         ...effectiveRes.log,
-        registration: effectiveRes.registration || prev[0]?.registration,
+        registration: effectiveRes.registration || null,
         photoUrl: effectiveRes.photoUrl || effectiveRes.log?.photoPath,
         createdAt: effectiveRes.log.createdAt || new Date().toISOString(),
       },
@@ -193,6 +193,7 @@ function EntryExitContent({
     api.gate
       .logs({
         limit: 10,
+        successOnly: 'false',
         ...(urlGateId ? { gateId: urlGateId } : {}),
         ...(urlDepartmentId ? { departmentId: urlDepartmentId } : {}),
       })
@@ -798,8 +799,39 @@ function EntryExitContent({
                   </>
                 ) : (
                   <>
-                    <p className="gate-not-found__title">Person Not Found</p>
-                    <p className="gate-not-found__text">{result.message || notFoundMessage(result)}</p>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+                      {result.photoUrl && (
+                        <img
+                          src={resolvePhotoUrl(result.photoUrl)}
+                          alt="Unknown face"
+                          style={{
+                            width: 56,
+                            height: 56,
+                            borderRadius: '8px',
+                            objectFit: 'cover',
+                            border: '1px solid var(--border-subtle)',
+                          }}
+                        />
+                      )}
+                      <div>
+                        <p className="gate-not-found__title" style={{ marginBottom: '0.2rem' }}>
+                          Unknown Face — Not Validated
+                        </p>
+                        <p className="gate-not-found__text" style={{ margin: 0 }}>
+                          {result.message || notFoundMessage(result)}
+                        </p>
+                        {result.log?.createdAt && (
+                          <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                            Recorded at{' '}
+                            {new Date(result.log.createdAt).toLocaleTimeString([], {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                              second: '2-digit',
+                            })}
+                          </p>
+                        )}
+                      </div>
+                    </div>
                     <WriteAccess modules={divisionOnly ? ['registrations', 'jattu_registrations', 'jattu_entry_exit'] : ['registrations']}>
                       <button
                         type="button"

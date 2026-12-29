@@ -12,7 +12,7 @@ import { getNavItemsForUser, getUserRoleLabel } from '@/lib/app/navItems';
 
 const STORAGE_COLLAPSED = 'sams-app-sidebar-collapsed';
 
-import { isPathActive, isGroupActive } from '@/lib/pathMatcher';
+import { isPathActive, isGroupActive, getActiveChildPath } from '@/lib/pathMatcher';
 
 function ChevronIcon({ open }) {
   return (
@@ -27,6 +27,10 @@ function ChevronIcon({ open }) {
 function NavGroup({ item, collapsed, pathname, searchParams, router }) {
   const active = isGroupActive(pathname, searchParams, item);
   const [open, setOpen] = useState(active);
+  const activeChildPath = useMemo(
+    () => getActiveChildPath(pathname, searchParams, item.children),
+    [pathname, searchParams, item.children]
+  );
 
   useEffect(() => {
     if (active) setOpen(true);
@@ -71,7 +75,7 @@ function NavGroup({ item, collapsed, pathname, searchParams, router }) {
             return <div key={`sec-${i}`} className="admin-sidebar__sub-nav-section" style={{ fontSize: '10px', fontWeight: 'bold', color: 'var(--text-secondary)', padding: '8px 16px 4px', textTransform: 'uppercase' }}>{child.label}</div>;
           }
 
-          const childActive = isPathActive(pathname, searchParams, child.path);
+          const childActive = child.path === activeChildPath;
           return (
             <Link
               key={`${child.path}-${child.label}`}

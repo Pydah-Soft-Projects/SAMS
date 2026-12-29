@@ -52,7 +52,23 @@ async function aiFetch(pathname, options = {}, timeoutMs = AI_ADMIN_TIMEOUT_MS) 
     });
   } catch (err) {
     if (err.name === 'TimeoutError' || err.name === 'AbortError') {
-      throw new Error(`AI server timed out after ${Math.round(timeoutMs / 1000)}s (${pathname})`);
+      const timeoutErr = new Error(`AI server timed out after ${Math.round(timeoutMs / 1000)}s (${pathname})`);
+      timeoutErr.status = 504;
+      throw timeoutErr;
+    }
+    const causeCode = err?.cause?.code || err?.code || '';
+    if (
+      causeCode === 'UND_ERR_CONNECT_TIMEOUT' ||
+      causeCode === 'ECONNREFUSED' ||
+      causeCode === 'ENOTFOUND' ||
+      causeCode === 'ETIMEDOUT' ||
+      err.message === 'fetch failed'
+    ) {
+      const unreachableErr = new Error(
+        `AI face recognition server is unreachable at ${AI_SERVER_URL} (${causeCode || 'network error'}). Please ensure the AI server is running or check AI_SERVER_URL.`
+      );
+      unreachableErr.status = 503;
+      throw unreachableErr;
     }
     throw err;
   }

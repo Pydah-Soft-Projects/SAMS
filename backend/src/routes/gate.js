@@ -2,6 +2,7 @@ import { Router } from 'express';
 import path from 'path';
 import fs from 'fs';
 import Registration from '../models/Registration.js';
+import HrmsEmployeeRegistration from '../models/HrmsEmployeeRegistration.js';
 import GateLog from '../models/GateLog.js';
 import Gate from '../models/Gate.js';
 import Division from '../models/Division.js';
@@ -20,6 +21,7 @@ import {
 import { loadRegistrationContext, formatPassResponse } from '../services/passService.js';
 import { buildDisplayInfo, photoUrlFromPath } from '../utils/displayInfo.js';
 import { grantedGateLogFilter } from '../utils/gateLogFilters.js';
+import { HRMS_FACE_ID_PREFIX } from '../services/faceIndexService.js';
 import { withRegistrationScanLock } from '../utils/scanLock.js';
 import { normalizeEmbedMultiFaces } from '../utils/normalizeEmbedMultiFaces.js';
 import {
@@ -209,6 +211,7 @@ router.get(
         select: 'registrationCode formData formId photoPath',
         populate: { path: 'formId', select: 'fields' },
       })
+      .populate('hrmsEmployeeRegistrationId', 'employeeId displayName division department photoPath')
       .populate('roleId', 'name slug')
       .populate('divisionId', 'name slug')
       .populate('departmentId', 'name slug')
@@ -220,6 +223,7 @@ router.get(
     const items = logs.map((log) => {
       const obj = log.toObject();
       const reg = obj.registrationId;
+      const hrms = obj.hrmsEmployeeRegistrationId;
       const display = reg
         ? buildDisplayInfo(reg.formData, reg.formId?.fields || [])
         : null;
@@ -230,10 +234,21 @@ router.get(
         null;
       const operatorUsername =
         obj.scannedByUsername || obj.scannedBy?.username || null;
+      const scanPhotoUrl = obj.photoPath ? photoUrlFromPath(obj.photoPath) : null;
       return {
         ...obj,
-        holderName: display?.displayName || null,
-        holderPhotoUrl: reg?.photoPath ? photoUrlFromPath(reg.photoPath) : null,
+        isHrmsEmployee: Boolean(hrms),
+        isUnknownFace: !obj.matched && !reg && !hrms,
+        holderName:
+          display?.displayName ||
+          hrms?.displayName ||
+          (!obj.matched ? 'Unknown Face' : null),
+        holderPhotoUrl: reg?.photoPath
+          ? photoUrlFromPath(reg.photoPath)
+          : hrms?.photoPath
+            ? photoUrlFromPath(hrms.photoPath)
+            : scanPhotoUrl,
+        scanPhotoUrl,
         denialReason: obj.metadata?.denialReason || null,
         denialError: obj.metadata?.denialError || null,
         operatorName,
@@ -534,6 +549,7 @@ async function identifyFromPhoto(file, registrationId) {
   const uploadPromise = startGatePhotoUpload(imageBuffer, filePath);
 
   let matchedRegistration = null;
+  let matchedHrmsEmployee = null;
   let matchScore = 0;
 
   if (registrationId) {
@@ -574,17 +590,33 @@ async function identifyFromPhoto(file, registrationId) {
     }
 
     if (searchResult.best?.id) {
-      // Match already scored by the index — no need to load the embedding here.
-      matchedRegistration = await Registration.findById(searchResult.best.id).select(
-        '-faceEmbedding'
-      );
-      matchScore = searchResult.best.similarity;
+      const bestId = String(searchResult.best.id);
+      if (bestId.startsWith(HRMS_FACE_ID_PREFIX)) {
+        const hrmsRegId = bestId.slice(HRMS_FACE_ID_PREFIX.length);
+        if (mongoose.Types.ObjectId.isValid(hrmsRegId)) {
+          matchedHrmsEmployee = await HrmsEmployeeRegistration.findById(hrmsRegId).select(
+            '-faceEmbedding'
+          );
+          if (matchedHrmsEmployee && matchedHrmsEmployee.frsStatus === 'verified') {
+            matchScore = searchResult.best.similarity;
+          } else {
+            matchedHrmsEmployee = null;
+          }
+        }
+      } else if (mongoose.Types.ObjectId.isValid(bestId)) {
+        // Match already scored by the index — no need to load the embedding here.
+        matchedRegistration = await Registration.findById(bestId).select(
+          '-faceEmbedding'
+        );
+        matchScore = searchResult.best.similarity;
+      }
     }
   }
 
-  const matched = matchScore >= MATCH_THRESHOLD && !!matchedRegistration;
+  const matched = matchScore >= MATCH_THRESHOLD && Boolean(matchedRegistration || matchedHrmsEmployee);
   return {
     matchedRegistration,
+    matchedHrmsEmployee,
     matchScore,
     matched,
     autoIdentified: !registrationId,
@@ -1234,7 +1266,118 @@ router.post(
       });
     }
 
-    const { matchedRegistration, matchScore, matched, autoIdentified, uploadPromise } = identify;
+    const {
+      matchedRegistration,
+      matchedHrmsEmployee,
+      matchScore,
+      matched,
+      autoIdentified,
+      uploadPromise,
+    } = identify;
+
+    if (matched && matchedHrmsEmployee) {
+      let resolvedEventType = eventType;
+      const latestHrmsLog = await GateLog.findOne({
+        hrmsEmployeeRegistrationId: matchedHrmsEmployee._id,
+        scanType,
+        ...(divisionId ? { divisionId } : {}),
+        matched: true,
+        $or: [{ accessGranted: true }, { accessGranted: { $exists: false } }],
+      })
+        .sort({ createdAt: -1 })
+        .select('eventType createdAt')
+        .lean();
+
+      if (isAutoEvent) {
+        resolvedEventType =
+          latestHrmsLog?.eventType === GATE_EVENT_TYPES.ENTRY
+            ? GATE_EVENT_TYPES.EXIT
+            : GATE_EVENT_TYPES.ENTRY;
+      }
+
+      const hrmsLog = await GateLog.create({
+        hrmsEmployeeRegistrationId: matchedHrmsEmployee._id,
+        matchScore,
+        matched: true,
+        accessGranted: true,
+        photoPath: req.file?.path || undefined,
+        ...logFields,
+        eventType: resolvedEventType,
+        ...operatorFields(req.user),
+        metadata: {
+          threshold: MATCH_THRESHOLD,
+          minMargin: MIN_MATCH_MARGIN,
+          autoIdentified,
+          scanType,
+          isHrmsEmployee: true,
+          employeeId: matchedHrmsEmployee.employeeId || '',
+          displayName: matchedHrmsEmployee.displayName || '',
+          division: matchedHrmsEmployee.division || '',
+          department: matchedHrmsEmployee.department || '',
+        },
+      });
+      attachGatePhotoWhenReady(hrmsLog._id, uploadPromise);
+
+      const hrmsPerson = {
+        _id: matchedHrmsEmployee._id,
+        registrationCode: matchedHrmsEmployee.employeeId || 'HRMS',
+        displayName: matchedHrmsEmployee.displayName,
+        photoUrl: photoUrlFromPath(matchedHrmsEmployee.photoPath),
+        role: `HRMS Employee${matchedHrmsEmployee.department ? ` · ${matchedHrmsEmployee.department}` : ''}`,
+        roleId: null,
+        isHrmsEmployee: true,
+        employeeId: matchedHrmsEmployee.employeeId || '',
+        division: matchedHrmsEmployee.division || '',
+        department: matchedHrmsEmployee.department || '',
+      };
+
+      const todayStart = startOfDayIst();
+      const rawTodayLogs = await GateLog.find({
+        hrmsEmployeeRegistrationId: matchedHrmsEmployee._id,
+        matched: true,
+        $or: [{ accessGranted: true }, { accessGranted: { $exists: false } }],
+        createdAt: { $gte: todayStart },
+      })
+        .populate('divisionId', 'name')
+        .populate('departmentId', 'name')
+        .populate('gateRefId', 'name')
+        .sort({ createdAt: 1 })
+        .lean();
+
+      const todayLogs = rawTodayLogs.map((l) => ({
+        id: String(l._id),
+        at: l.createdAt,
+        scanType: l.scanType,
+        eventType: l.eventType,
+        divisionName: l.divisionId?.name || matchedHrmsEmployee.division || null,
+        departmentName: l.departmentId?.name || matchedHrmsEmployee.department || null,
+        gateName: l.gateRefId?.name || l.gateId || null,
+        photoUrl: photoUrlFromPath(l.photoPath),
+        matchScore: l.matchScore,
+        accessGranted: l.accessGranted !== false,
+        scannedByName: l.scannedByName || '',
+        scannedByUsername: l.scannedByUsername || '',
+      }));
+
+      return res.json({
+        matched: true,
+        denied: false,
+        scanType,
+        matchScore,
+        registration: hrmsPerson,
+        log: hrmsLog,
+        dayPass: null,
+        sessionState: null,
+        hasGateEntry: resolvedEventType === GATE_EVENT_TYPES.ENTRY || latestHrmsLog?.eventType === GATE_EVENT_TYPES.ENTRY,
+        todayLogs,
+        activeDepartment: null,
+        photoUrl: photoUrlFromPath(matchedHrmsEmployee.photoPath),
+        resolvedEventType,
+        autoResolved: isAutoEvent,
+        forcedDepartmentCheckout: null,
+        autoGateLog: null,
+      });
+    }
 
     const log = await GateLog.create({
       registrationId: matchedRegistration?._id || undefined,
@@ -1259,15 +1402,18 @@ router.post(
       const reason = registrationId ? 'face_mismatch' : 'not_found';
       const message = registrationId
         ? 'Face does not match the selected registration'
-        : 'Person not found in the database. Please complete registration.';
+        : 'Unknown face — not registered in SAMS or HRMS. Scan recorded at login time.';
       await markGateLogDenied(log, reason, message);
 
       return res.json({
         matched: false,
+        unknownFace: !registrationId,
         reason,
         scanType,
         matchScore,
         message,
+        log,
+        photoUrl: log.photoPath ? photoUrlFromPath(log.photoPath) : null,
         registerUrl: '/registrations/register',
       });
     }
@@ -1785,6 +1931,13 @@ router.post(
 
     const people = [];
     for (const [regId, info] of bestByRegistration.entries()) {
+      if (!mongoose.Types.ObjectId.isValid(regId)) {
+        unmatchedFaces.push({
+          faceBox: info.faceBox,
+          thumbnailB64: info.thumbnailB64,
+        });
+        continue;
+      }
       const reg = await Registration.findById(regId)
         .select('-faceEmbedding')
         .populate('roleId', 'name slug isShiftBased')

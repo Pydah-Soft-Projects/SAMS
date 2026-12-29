@@ -15,7 +15,7 @@ import { CURRENT_RELEASE } from '@/lib/device/releaseManifest';
 
 const REMEMBER_KEY = 'sams_login_remember_username';
 
-/* â”€â”€ Icons â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Icons ──────────────────────────────────────────────────── */
 function EyeIcon({ open }) {
   if (open) {
     return (
@@ -53,7 +53,7 @@ function LockIcon() {
   );
 }
 
-/* â”€â”€ Device Agent Icons â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Device Agent Icons ──────────────────────────────────────── */
 function MonitorIcon() {
   return (
     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -111,7 +111,7 @@ function DownloadIcon() {
   );
 }
 
-/* â”€â”€ Rocket illustration (unchanged) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Rocket illustration (unchanged) ────────────────────────── */
 function RocketIllustration() {
   return (
     <svg className="login-hero__illustration" viewBox="0 0 260 360" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
@@ -160,7 +160,7 @@ function RocketIconSm() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z" /><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z" /><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" /><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /></svg>;
 }
 
-/* â”€â”€ Shared hero panel (reused on every gate screen) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Shared hero panel (reused on every gate screen) ─────────── */
 function LoginHero() {
   return (
     <div className="login-hero" aria-hidden="true">
@@ -177,7 +177,7 @@ function LoginHero() {
         </div>
         <h2 className="login-hero__title">Secure Access<br /><span>Made Simple.</span></h2>
         <p className="login-hero__subtitle">
-          Manage registrations, gate access, and attendance â€” all in one unified platform built for modern organizations.
+          Manage registrations, gate access, and attendance — all in one unified platform built for modern organizations.
         </p>
         <div className="login-hero__features">
           <div className="login-hero__feature"><FeatureIcon><ShieldIcon /></FeatureIcon>Face-verified access control</div>
@@ -191,7 +191,7 @@ function LoginHero() {
   );
 }
 
-/* â”€â”€ Shared right-panel wrapper (reused on every gate screen) â”€â”€ */
+/* ── Shared right-panel wrapper (reused on every gate screen) ── */
 function GatePanel({ children }) {
   return (
     <div className="login-form-panel">
@@ -203,20 +203,20 @@ function GatePanel({ children }) {
   );
 }
 
-/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+/* ═══════════════════════════════════════════════════════════════
    DEVICE GATE SCREENS
    These replace the login form until the device is approved.
    All share the same split-screen .login-shell layout.
-â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+════════════════════════════════════════════════════════════════ */
 
-/* â”€â”€ Checking / initializing â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Checking / initializing ──────────────────────────────────── */
 function DeviceCheckingScreen({ phase }) {
   const messages = {
-    checking:        'Initializing Device Agentâ€¦',
-    fetching_device: 'Reading device fingerprintâ€¦',
-    validating:      'Verifying device with SAMSâ€¦',
+    checking:        'Initializing Device Agent...',
+    fetching_device: 'Reading device fingerprint...',
+    validating:      'Verifying device with SAMS...',
   };
-  const message = messages[phase] ?? 'Connectingâ€¦';
+  const message = messages[phase] ?? 'Connecting...';
 
   return (
     <div className="login-shell">
@@ -240,7 +240,7 @@ function DeviceCheckingScreen({ phase }) {
   );
 }
 
-/* â”€â”€ Not installed â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Not installed ────────────────────────────────────────────── */
 function DeviceNotInstalledScreen({ onRetry }) {
   const r = CURRENT_RELEASE;
   const hasDownload = Boolean(r.downloadUrl);
@@ -262,7 +262,7 @@ function DeviceNotInstalledScreen({ onRetry }) {
         {/* Use login-card--wide so the richer content fits */}
         <div className="device-gate-card device-gate-card--wide" role="alert">
 
-          {/* â”€â”€ Header â”€â”€ */}
+          {/* ── Header ── */}
           <div className="device-gate-card__icon device-gate-card__icon--warning">
             <MonitorIcon />
           </div>
@@ -272,7 +272,7 @@ function DeviceNotInstalledScreen({ onRetry }) {
             Download and install it to continue.
           </p>
 
-          {/* â”€â”€ Release metadata grid â”€â”€ */}
+          {/* ── Release metadata grid ── */}
           <div className="dni-meta-grid">
             <div className="dni-meta-item">
               <span className="dni-meta-label">Version</span>
@@ -284,7 +284,7 @@ function DeviceNotInstalledScreen({ onRetry }) {
             </div>
             <div className="dni-meta-item">
               <span className="dni-meta-label">File Size</span>
-              <span className="dni-meta-value">{r.fileSize ?? 'â€”'}</span>
+              <span className="dni-meta-value">{r.fileSize ?? '—'}</span>
             </div>
             <div className="dni-meta-item">
               <span className="dni-meta-label">Platform</span>
@@ -292,13 +292,13 @@ function DeviceNotInstalledScreen({ onRetry }) {
             </div>
           </div>
 
-          {/* â”€â”€ SHA-256 â”€â”€ */}
+          {/* ── SHA-256 ── */}
           {r.sha256 && (
             <div className="dni-hash-row">
               <span className="dni-meta-label">SHA-256</span>
               <div className="dni-hash-inner">
                 <code className="dni-hash-value" title={r.sha256}>
-                  {r.sha256.slice(0, 24)}â€¦
+                  {r.sha256.slice(0, 24)}...
                 </code>
                 <button
                   type="button"
@@ -325,7 +325,7 @@ function DeviceNotInstalledScreen({ onRetry }) {
             </div>
           )}
 
-          {/* â”€â”€ Primary CTA: Download â”€â”€ */}
+          {/* ── Primary CTA: Download ── */}
           <div className="dni-actions">
             {hasDownload ? (
               <a
@@ -349,20 +349,20 @@ function DeviceNotInstalledScreen({ onRetry }) {
             )}
           </div>
 
-          {/* â”€â”€ Installation steps â”€â”€ */}
+          {/* ── Installation steps ── */}
           <div className="device-gate-card__instructions">
             <p className="device-gate-card__instructions-title">Installation steps:</p>
             <ol className="device-gate-card__steps">
               <li>Download the installer above and <strong>run it as Administrator</strong>.</li>
-              <li>Follow the wizard â€” the service starts automatically when complete.</li>
+              <li>Follow the wizard — the service starts automatically when complete.</li>
               <li>This page will detect the agent and continue <strong>without any browser refresh</strong>.</li>
             </ol>
           </div>
 
-          {/* â”€â”€ Polling status + Check Again â”€â”€ */}
+          {/* ── Polling status + Check Again ── */}
           <div className="dni-polling-row">
             <span className="dni-polling-dot" aria-hidden />
-            <span className="dni-polling-label">Waiting for Device Agentâ€¦</span>
+            <span className="dni-polling-label">Waiting for Device Agent...</span>
             <button
               type="button"
               className="btn-secondary btn-sm"
@@ -385,7 +385,7 @@ function DeviceNotInstalledScreen({ onRetry }) {
   );
 }
 
-/* â”€â”€ Agent error (hardware failure / WMI / timeout) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Agent error (hardware failure / WMI / timeout) ─────────── */
 function DeviceAgentErrorScreen({ errorMessage, onRetry }) {
   return (
     <div className="login-shell">
@@ -428,7 +428,7 @@ function DeviceAgentErrorScreen({ errorMessage, onRetry }) {
   );
 }
 
-/* â”€â”€ Device pending approval â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Device pending approval ─────────────────────────────────── */
 function DevicePendingScreen({ deviceMessage, onRetry }) {
   const defaultMsg = 'Your device has been registered and is awaiting administrator approval. You will be able to sign in once it is approved.';
   return (
@@ -471,7 +471,7 @@ function DevicePendingScreen({ deviceMessage, onRetry }) {
   );
 }
 
-/* â”€â”€ Device rejected â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Device rejected ─────────────────────────────────────────── */
 function DeviceRejectedScreen({ deviceMessage, onRetry }) {
   const defaultMsg = 'Your device registration request was rejected by an administrator.';
   return (
@@ -507,7 +507,7 @@ function DeviceRejectedScreen({ deviceMessage, onRetry }) {
   );
 }
 
-/* â”€â”€ Device blocked â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ── Device blocked ──────────────────────────────────────────── */
 function DeviceBlockedScreen({ deviceMessage, onRetry }) {
   const defaultMsg = 'This device has been blocked by an administrator and cannot be used to sign in.';
   return (
@@ -543,10 +543,10 @@ function DeviceBlockedScreen({ deviceMessage, onRetry }) {
   );
 }
 
-/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+/* ═══════════════════════════════════════════════════════════════
    LOGIN FORM  (shown only when device is approved)
-   Identical to the original â€” no changes.
-â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+   Identical to the original — no changes.
+════════════════════════════════════════════════════════════════ */
 
 function LoginSteps({ step, flow, onStepClick }) {
   const steps =
@@ -650,12 +650,11 @@ function SubmitButton({ submitting, step }) {
           <span className="login-spinner" aria-hidden>
             <span /><span /><span /><span />
           </span>
-          <span>{isUsername ? 'Connectingâ€¦' : 'Signing inâ€¦'}</span>
+          <span>{isUsername ? 'Connecting...' : 'Signing in...'}</span>
         </span>
       ) : (
         <span className="login-submit__inner">
           <span>{isUsername ? 'Continue' : 'Sign In'}</span>
-          <span className="login-submit__arrow" aria-hidden>{isUsername ? 'â†’' : 'ðŸ”“'}</span>
         </span>
       )}
     </button>
@@ -867,7 +866,7 @@ function LoginForm({ deviceFingerprint = '', bootstrapMode = false, geoLocationE
       <div className="login-shell">
         <LoginHero />
         <LoginCard
-          wide submitting={submitting} loaderMessage="Opening gateâ€¦"
+          wide submitting={submitting} loaderMessage="Opening gate..."
           title={`Hello, ${displayName || username}`}
           subtitle="Select your division and department (or gate) to begin."
           step={step} flow={flow} onStepClick={handleStepClick}
@@ -905,7 +904,7 @@ function LoginForm({ deviceFingerprint = '', bootstrapMode = false, geoLocationE
       <LoginHero />
       <LoginCard
         submitting={submitting && step !== 'geo-verify'}
-        loaderMessage={step === 'username' ? 'Connectingâ€¦' : 'Signing inâ€¦'}
+        loaderMessage={step === 'username' ? 'Connecting...' : 'Signing in...'}
         title={headingTitle} subtitle={headingSubtitle}
         step={step} flow={flow} onStepClick={handleStepClick}
       >
@@ -1001,9 +1000,9 @@ function LoginForm({ deviceFingerprint = '', bootstrapMode = false, geoLocationE
   );
 }
 
-/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-   ROOT â€” Device gate wraps the login form
-â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
+/* ═══════════════════════════════════════════════════════════════
+   ROOT — Device gate wraps the login form
+════════════════════════════════════════════════════════════════ */
 
 /**
  * DeviceGate
@@ -1045,7 +1044,7 @@ function DeviceGate({ geoLocationEnabled }) {
     return <DeviceBlockedScreen deviceMessage={deviceMessage} onRetry={retry} />;
   }
 
-  // phase === 'approved' â€” render the normal login form
+  // phase === 'approved' — render the normal login form
   return <LoginForm deviceFingerprint={fingerprint} geoLocationEnabled={geoLocationEnabled} />;
 }
 
@@ -1057,7 +1056,7 @@ function DeviceGate({ geoLocationEnabled }) {
  * - When flag is FALSE: renders LoginForm directly (no Device Agent check).
  * - When flag is TRUE: renders DeviceGate.
  * - If fetch fails after retries: defaults to FALSE (maintenance OFF is the safe
- *   default â€” the system was designed to work without device validation).
+ *   default — the system was designed to work without device validation).
  */
 function LoginPageInner() {
   const router = useRouter();
@@ -1159,7 +1158,7 @@ function LoginPageInner() {
           }
         }
       }
-      // All retries exhausted â€” default to OFF (no device gate)
+      // All retries exhausted — default to OFF (no device gate)
       if (!cancelled) {
         setMaintenanceEnabled(false);
         setSettingsLoaded(true);
@@ -1180,7 +1179,7 @@ function LoginPageInner() {
             <ClockIcon />
           </div>
           <h2 className="device-gate-card__title">Authenticating via Single Sign-On</h2>
-          <p className="device-gate-card__subtitle">Verifying your session with Pydah CRM Gatewayâ€¦</p>
+          <p className="device-gate-card__subtitle">Verifying your session with Pydah CRM Gateway...</p>
           <div className="device-gate-card__spinner" aria-hidden="true">
             <span /><span /><span />
           </div>
@@ -1195,11 +1194,11 @@ function LoginPageInner() {
       <div className="login-shell">
         <LoginHero />
         <GatePanel>
-          <div className="device-gate-card" role="status" aria-live="polite" aria-label="Loadingâ€¦">
+          <div className="device-gate-card" role="status" aria-live="polite" aria-label="Loading...">
             <div className="device-gate-card__icon device-gate-card__icon--checking">
               <ClockIcon />
             </div>
-            <h2 className="device-gate-card__title">Loadingâ€¦</h2>
+            <h2 className="device-gate-card__title">Loading...</h2>
             <div className="device-gate-card__spinner" aria-hidden="true">
               <span /><span /><span />
             </div>
@@ -1209,18 +1208,18 @@ function LoginPageInner() {
     );
   }
 
-  // Device Maintenance Mode is OFF â€” skip the Device Agent entirely
+  // Device Maintenance Mode is OFF — skip the Device Agent entirely
   if (!maintenanceEnabled) {
     return <LoginForm deviceFingerprint={null} geoLocationEnabled={geoLocationEnabled} ssoError={ssoError} />;
   }
 
-  // Device Maintenance Mode is ON â€” run the full DeviceGate workflow
+  // Device Maintenance Mode is ON — run the full DeviceGate workflow
   return <DeviceGate geoLocationEnabled={geoLocationEnabled} />;
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<BotLoader message="Preparing loginâ€¦" />}>
+    <Suspense fallback={<BotLoader message="Preparing login..." />}>
       <LoginPageInner />
     </Suspense>
   );

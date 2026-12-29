@@ -130,7 +130,7 @@ function SubDepartmentQrModal({ subDepartment, onClose }) {
             <div>
               <h3 className="reg-details-modal__title">{subDepartment.name}</h3>
               <p className="reg-details-modal__sub">
-                {subDepartment.code ? `Code: ${subDepartment.code} Â· ` : ''}HRMS Sub-Department QR Code
+                {subDepartment.code ? `Code: ${subDepartment.code} · ` : ''}HRMS Sub-Department QR Code
               </p>
             </div>
           </div>
@@ -784,13 +784,13 @@ function HrmsSubDepartmentsContent() {
                           <div className="sub-text">{sub.description}</div>
                         )}
                       </td>
-                      <td>{sub.code || 'â€”'}</td>
+                      <td>{sub.code || '—'}</td>
                       <td>
                         {taggedDepts.length > 0 ? (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
                             {taggedDepts.map((dept) => (
                               <span key={dept._id || dept} className="badge badge-info">
-                                {dept.name || 'â€”'}
+                                {dept.name || '—'}
                                 {dept.code ? ` (${dept.code})` : ''}
                               </span>
                             ))}
@@ -835,7 +835,7 @@ function HrmsSubDepartmentsContent() {
                               style={{ textDecoration: 'none' }}
                               title="Open in Google Maps"
                             >
-                              {Number(sub.geoTag.latitude).toFixed(4)}, {Number(sub.geoTag.longitude).toFixed(4)} Â· {sub.geoTag.radius || 100}m
+                              {Number(sub.geoTag.latitude).toFixed(4)}, {Number(sub.geoTag.longitude).toFixed(4)} · {sub.geoTag.radius || 100}m
                             </a>
                             {sub.geoTag.address && (
                               <div className="sub-text">{sub.geoTag.address}</div>
