@@ -5,6 +5,15 @@ import mongoose from 'mongoose';
  * and optionally mapped to one or more `HrmsSubDepartment` records,
  * tracking the required manpower count per designation.
  */
+const shiftLimitSchema = new mongoose.Schema(
+  {
+    _id: false,
+    shiftName: { type: String, required: true, trim: true },
+    maxManpower: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
 const hrmsDesignationSchema = new mongoose.Schema(
   {
     departmentId: {
@@ -37,8 +46,16 @@ const hrmsDesignationSchema = new mongoose.Schema(
           min: 0,
           default: 0,
         },
+        shiftLimits: {
+          type: [shiftLimitSchema],
+          default: [],
+        },
       },
     ],
+    shiftLimits: {
+      type: [shiftLimitSchema],
+      default: [],
+    },
     name: { type: String, required: true, trim: true },
     code: { type: String, trim: true, uppercase: true, default: '' },
     slug: { type: String, required: true, lowercase: true, trim: true },

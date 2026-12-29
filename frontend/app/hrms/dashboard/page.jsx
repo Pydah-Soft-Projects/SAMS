@@ -34,30 +34,25 @@ const EMPTY_DATA = {
 
 function MetricCard({ icon, iconColor, label, value, subtext, loading }) {
   return (
-    <div className="admin-metric-card admin-hover-lift admin-fade-in" style={{ padding: '1.35rem' }}>
-      <div className="admin-metric-card__head" style={{ marginBottom: '0.85rem' }}>
+    <div className="sams-stat-card sams-stat-card--interactive admin-fade-in">
+      <div className="sams-stat-card__top">
+        <span className="sams-stat-card__label">{label}</span>
         <span className={`admin-metric-card__icon admin-metric-card__icon--${iconColor}`}>
           <AdminIcon name={icon} className="admin-icon" />
         </span>
-        {subtext && (
-          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-            {subtext}
-          </span>
-        )}
       </div>
-      <div
-        className="admin-metric-card__label"
-        style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}
-      >
-        {label}
-      </div>
-      <div className="admin-metric-card__value" style={{ fontSize: '2.2rem', fontWeight: 700 }}>
+      <div className="sams-stat-card__value">
         {loading ? (
           <span className="admin-skeleton__line admin-skeleton__line--lg" style={{ display: 'inline-block', width: '56px' }} />
         ) : (
           <AnimatedCounter value={value} />
         )}
       </div>
+      {subtext && (
+        <div className="sams-stat-card__footer">
+          <span>{subtext}</span>
+        </div>
+      )}
     </div>
   );
 }

@@ -304,12 +304,24 @@
   .admin-sidebar { display: none !important; }
   .admin-sidebar--open { transform: translateX(0); }
 
-  /* Page layout */
-  .page-header { display: none !important; }
-  .page-header__actions, .page-header-actions { margin-left: 0; width: 100%; display: flex; gap: 8px; margin-top: 8px; }
-  .page-toolbar { padding: 0.65rem 1.25rem; }
-  .page-body { padding: 0.875rem 1.25rem 1.5rem; }
-  .dash-scroll-area { padding: 1rem 1rem 2rem; }
+  /* Page layout: compact spacing & typography on mobile */
+  .page-header { padding: 0.4rem 0.65rem; }
+  .page-header:not(:has(.sams-page-header__actions)) { display: none !important; }
+  .page-header .sams-page-header__titles { display: none; }
+  .page-header__actions, .page-header-actions { margin-left: 0; width: 100%; display: flex; gap: 6px; margin-top: 4px; }
+  .page-toolbar { padding: 0.4rem 0.65rem; }
+  .page-body { padding: 0.5rem 0.65rem 4.25rem; }
+  .dash-scroll-area { padding: 0.5rem 0.65rem 4.25rem; }
+  .card { padding: 0.7rem; border-radius: var(--radius-md); }
+  .form-group { margin-bottom: 0.55rem; }
+  .form-group label { font-size: 0.72rem; margin-bottom: 0.2rem; }
+  input, select, textarea { padding: 0.38rem 0.55rem; font-size: 0.78rem; border-radius: var(--radius-sm); }
+  select { padding-right: 1.85rem; }
+  button, .btn-primary, .btn-secondary, .btn-success, .btn-danger, .btn-ghost {
+    padding: 0.4rem 0.7rem;
+    font-size: 0.75rem;
+    border-radius: var(--radius-sm);
+  }
 
   .admin-metrics-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;

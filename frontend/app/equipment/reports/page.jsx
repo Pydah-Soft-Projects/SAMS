@@ -8,6 +8,7 @@ import { api } from '@/lib/api/client';
 
 import PageShell from '@/components/PageShell';
 import PageTabs from '@/components/PageTabs';
+import { PageContainer, SectionCard, FilterToolbar, StatusBadge, LoadingState, EmptyState } from '@/components/ui';
 
 function ReportsContent() {
   const searchParams = useSearchParams();
@@ -98,47 +99,74 @@ function ReportsContent() {
   const currentData = filteredReports.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
-    <PageShell 
-      title="Equipment Reports"  
+    <PageShell
+      title="Equipment Reports"
       description="Search and view historical operational data across the enterprise."
       toolbar={toolbar}
     >
       <PageTabs tabs={tabs} />
-      
-      <div className="card">
+
+      <PageContainer>
         {tab === 'activity' ? (
-          <div className="text-center py-12 text-gray-500">
-            Activity Report is currently being constructed.
-          </div>
+          <EmptyState
+            title="Activity Report Coming Soon"
+            description="Activity Report is currently being constructed."
+          />
         ) : (
           <>
-            <div className="mb-4 flex flex-col md:flex-row gap-4 justify-between items-center">
-              <div className="form-group" style={{ margin: 0, width: '100%', maxWidth: '400px' }}>
-                <input 
-                  type="text" 
+            <FilterToolbar
+              actions={
+                <span className="sams-form-field__hint">
+                  Showing {currentData.length} of {filteredReports.length} records
+                </span>
+              }
+            >
+              <div className="sams-filter-bar__field" style={{ maxWidth: '420px' }}>
+                <label htmlFor="equipment-report-search">Search Reports</label>
+                <input
+                  id="equipment-report-search"
+                  type="text"
                   placeholder="Search by vehicle, department, status..."
                   value={filter}
-                  onChange={e => {
+                  onChange={(e) => {
                     setFilter(e.target.value);
                     setCurrentPage(1);
                   }}
                 />
               </div>
-              <div className="text-sm text-gray-500">
-                Showing {currentData.length} of {filteredReports.length} records
-              </div>
-            </div>
+            </FilterToolbar>
 
             {loading ? (
-              <div className="animate-pulse space-y-4 mt-6">
-                {[...Array(5)].map((_, i) => (
-                  <div key={i} className="h-12 bg-gray-100 rounded w-full"></div>
-                ))}
-              </div>
+              <LoadingState message="Loading equipment reports…" />
             ) : (
-              <>
-                <div className="table-scroll mt-4">
-                  <table className="reg-table">
+              <SectionCard
+                flush
+                footer={
+                  totalPages > 1 ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', margin: '0 auto' }}>
+                      <button
+                        onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+                        disabled={currentPage === 1}
+                        className="btn-secondary btn-sm"
+                      >
+                        Previous
+                      </button>
+                      <span className="sams-form-field__hint">
+                        Page {currentPage} of {totalPages}
+                      </span>
+                      <button
+                        onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+                        disabled={currentPage === totalPages}
+                        className="btn-secondary btn-sm"
+                      >
+                        Next
+                      </button>
+                    </div>
+                  ) : null
+                }
+              >
+                <div className="sams-table-wrap" style={{ border: 'none', borderRadius: 0, boxShadow: 'none' }}>
+                  <table className="sams-table">
                     <thead>
                       <tr>
                         <th>Vehicle Number</th>
@@ -147,65 +175,49 @@ function ReportsContent() {
                         <th>Out Time</th>
                         <th>Duration (Mins)</th>
                         <th>Cleared At</th>
-                        <th>Actions</th>
+                        <th style={{ textAlign: 'right' }}>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {currentData.map(r => (
+                      {currentData.map((r) => (
                         <tr key={r._id} className={r.status === 'Active' ? 'row-inactive' : ''}>
-                          <td className="name-cell font-mono">{r.vehicleNumber}</td>
+                          <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>{r.vehicleNumber}</td>
                           <td>
-                            <span className={`badge ${r.status === 'Active' ? 'badge-danger' : 'badge-success'}`}>
+                            <StatusBadge variant={r.status === 'Active' ? 'danger' : 'success'}>
                               {r.status}
-                            </span>
+                            </StatusBadge>
                           </td>
                           <td>{r.lastDepartment}</td>
                           <td>{new Date(r.outTime).toLocaleString()}</td>
-                          <td className="font-medium">
+                          <td style={{ fontWeight: 500 }}>
                             {Math.floor(r.durationMinutes / 60) > 0 ? `${Math.floor(r.durationMinutes / 60)}h ` : ''}
                             {r.durationMinutes % 60}m
                           </td>
                           <td>{r.clearedAt ? new Date(r.clearedAt).toLocaleString() : '—'}</td>
-                          <td className="actions-cell">
-                            <Link href={`/vehicles/${r._id}`}>
-                              <button type="button" className="btn-secondary">Timeline</button>
-                            </Link>
+                          <td>
+                            <div className="sams-table__actions">
+                              <Link href={`/vehicles/${r._id}`} className="btn-secondary btn-sm">
+                                Timeline
+                              </Link>
+                            </div>
                           </td>
                         </tr>
                       ))}
                       {currentData.length === 0 && (
                         <tr>
-                          <td colSpan="7" className="text-center text-gray-500 py-6">No report records match your search.</td>
+                          <td colSpan="7" style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-secondary)' }}>
+                            No report records match your search.
+                          </td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
-
-                {totalPages > 1 && (
-                  <div className="flex justify-center items-center gap-4 mt-6">
-                    <button 
-                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                      disabled={currentPage === 1}
-                      className="btn-secondary"
-                    >
-                      Previous
-                    </button>
-                    <span className="text-sm text-gray-600">Page {currentPage} of {totalPages}</span>
-                    <button 
-                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                      disabled={currentPage === totalPages}
-                      className="btn-secondary"
-                    >
-                      Next
-                    </button>
-                  </div>
-                )}
-              </>
+              </SectionCard>
             )}
           </>
         )}
-      </div>
+      </PageContainer>
     </PageShell>
   );
 }

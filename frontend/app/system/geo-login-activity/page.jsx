@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useEffect, useMemo } from 'react';
 import dynamic from 'next/dynamic';
@@ -51,6 +51,27 @@ function getInitials(name) {
   return name.substring(0, 2).toUpperCase();
 }
 
+function getIstDateKey(isoOrDate) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(isoOrDate));
+  } catch {
+    return new Date(isoOrDate).toISOString().slice(0, 10);
+  }
+}
+
+function formatTimeShort(iso) {
+  try {
+    return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return '-';
+  }
+}
+
 export default function GeoLoginActivityPage() {
   const { can } = useAuth();
   const canWrite = can('locations', 'write') || can('geo_login_activity', 'write') || can('devices', 'write');
@@ -67,6 +88,7 @@ export default function GeoLoginActivityPage() {
   const [selectedDecision, setSelectedDecision] = useState('');
   const [selectedLocation, setSelectedLocation] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [dateRange, setDateRange] = useState('all'); // 'today' | '7d' | '30d' | 'all'
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -84,7 +106,7 @@ export default function GeoLoginActivityPage() {
 
   useEffect(() => {
     fetchLogs();
-  }, [selectedRole, selectedDecision, selectedLocation]);
+  }, [selectedRole, selectedDecision, selectedLocation, dateRange]);
 
   async function fetchLocations() {
     try {
@@ -110,6 +132,7 @@ export default function GeoLoginActivityPage() {
       setSelectedDecision('');
       setSelectedLocation('');
       setSearchQuery('');
+      setDateRange('all');
     }
     setLoading(true);
     setError('');
@@ -121,7 +144,23 @@ export default function GeoLoginActivityPage() {
       if (selectedLocation) params.locationName = selectedLocation;
       if (searchQuery) params.username = searchQuery;
 
-      const data = await api.admin.geoLoginAudit(100, params);
+      const activeRange = isRefresh ? 'all' : dateRange;
+      if (activeRange !== 'all') {
+        const now = new Date();
+        const start = new Date(now);
+        if (activeRange === 'today') {
+          start.setHours(0, 0, 0, 0);
+        } else if (activeRange === '7d') {
+          start.setDate(start.getDate() - 7);
+          start.setHours(0, 0, 0, 0);
+        } else if (activeRange === '30d') {
+          start.setDate(start.getDate() - 30);
+          start.setHours(0, 0, 0, 0);
+        }
+        params.startDate = start.toISOString();
+      }
+
+      const data = await api.admin.geoLoginAudit(200, params);
       setLogs(data.logs || []);
     } catch (err) {
       setError(err.message);
@@ -168,6 +207,64 @@ export default function GeoLoginActivityPage() {
     });
   }, [logs]);
 
+  // Consolidate same-employee logins on the same day into a single record with N activities (like labour in/outs)
+  const groupedDailyRecords = useMemo(() => {
+    const map = new Map();
+    logs.forEach((log) => {
+      const uId = String(log.userId || log.userUsername || 'unknown');
+      const dateKey = getIstDateKey(log.createdAt);
+      const recordKey = `${uId}__${dateKey}`;
+
+      if (!map.has(recordKey)) {
+        map.set(recordKey, {
+          recordKey,
+          userId: uId,
+          dateKey,
+          dateLabel: new Date(log.createdAt).toLocaleDateString(),
+          userDisplayName: log.userDisplayName,
+          userUsername: log.userUsername,
+          role: log.role,
+          activities: [],
+          counts: { total: 0, allowed: 0, denied: 0, bypassed: 0 },
+        });
+      }
+
+      const rec = map.get(recordKey);
+      rec.activities.push(log);
+      rec.counts.total += 1;
+      const dec = log.decision || log.result;
+      if (dec === 'allowed' || dec === 'granted' || dec === 'verified') rec.counts.allowed += 1;
+      else if (dec === 'denied') rec.counts.denied += 1;
+      else if (dec === 'bypassed') rec.counts.bypassed += 1;
+    });
+
+    const records = Array.from(map.values()).map((rec) => {
+      // Sort activities chronologically (1st -> Nth) so timeline reads in order
+      const sorted = [...rec.activities].sort(
+        (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+      );
+      return {
+        ...rec,
+        activities: sorted,
+        firstLog: sorted[0],
+        latestLog: sorted[sorted.length - 1],
+      };
+    });
+
+    // Sort daily records by most recent activity first
+    return records.sort(
+      (a, b) => new Date(b.latestLog.createdAt).getTime() - new Date(a.latestLog.createdAt).getTime()
+    );
+  }, [logs]);
+
+  const selectedRecordActivities = useMemo(() => {
+    if (!selectedLog) return [];
+    const uId = String(selectedLog.userId || selectedLog.userUsername || 'unknown');
+    const dateKey = getIstDateKey(selectedLog.createdAt);
+    const match = groupedDailyRecords.find((r) => r.recordKey === `${uId}__${dateKey}`);
+    return match ? match.activities : [selectedLog];
+  }, [selectedLog, groupedDailyRecords]);
+
   return (
     <div className="soc-container">
       
@@ -179,9 +276,30 @@ export default function GeoLoginActivityPage() {
         </div>
         <div className="header-actions">
           <div className="btn-group">
-            <button className="soc-btn">Today</button>
-            <button className="soc-btn">7D</button>
-            <button className="soc-btn">30D</button>
+            <button
+              className={`soc-btn ${dateRange === 'today' ? 'active' : ''}`}
+              onClick={() => setDateRange('today')}
+            >
+              Today
+            </button>
+            <button
+              className={`soc-btn ${dateRange === '7d' ? 'active' : ''}`}
+              onClick={() => setDateRange('7d')}
+            >
+              7D
+            </button>
+            <button
+              className={`soc-btn ${dateRange === '30d' ? 'active' : ''}`}
+              onClick={() => setDateRange('30d')}
+            >
+              30D
+            </button>
+            <button
+              className={`soc-btn ${dateRange === 'all' ? 'active' : ''}`}
+              onClick={() => setDateRange('all')}
+            >
+              All
+            </button>
           </div>
           <button className="soc-btn" onClick={() => fetchLogs(true)}>
             <span className="icon-sm">{Icons.refresh}</span> Refresh
@@ -312,30 +430,36 @@ export default function GeoLoginActivityPage() {
                 <table className="soc-table">
                   <thead>
                     <tr>
-                      <th>Time</th>
-                      <th>User</th>
-                      <th>Decision</th>
+                      <th>Date</th>
+                      <th>Employee</th>
+                      <th>Activities &amp; Timestamps</th>
+                      <th>Latest Decision</th>
                       <th>Location</th>
                       <th>Distance</th>
-                      <th>Device</th>
-                      <th>Browser</th>
+                      <th>Device / Browser</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {logs.map(log => {
-                      const decision = log.decision || log.result || 'unknown';
-                      const isSelected = selectedLog?._id === log._id;
-                      const hasLocation = log.matchedLatitude != null || log.matchedLocationName != null;
-                      const locationName = log.matchedLocationName || (hasLocation ? 'Permitted Boundary' : '-');
-                      
+                    {groupedDailyRecords.map((rec) => {
+                      const activeInRow =
+                        rec.activities.find((a) => a._id === selectedLog?._id) || rec.latestLog;
+                      const decision = activeInRow.decision || activeInRow.result || 'unknown';
+                      const isSelected = Boolean(
+                        selectedLog && rec.activities.some((a) => a._id === selectedLog._id)
+                      );
+                      const hasLocation =
+                        activeInRow.matchedLatitude != null || activeInRow.matchedLocationName != null;
+                      const locationName =
+                        activeInRow.matchedLocationName || (hasLocation ? 'Permitted Boundary' : '-');
+
                       let distanceDisplay = <span className="text-muted">-</span>;
-                      if (log.calculatedDistance !== null) {
-                        const dist = log.calculatedDistance;
+                      if (activeInRow.calculatedDistance !== null && activeInRow.calculatedDistance !== undefined) {
+                        const dist = activeInRow.calculatedDistance;
                         const formattedDist = dist > 1000 ? (dist / 1000).toFixed(1) : dist;
                         const unit = dist > 1000 ? 'km' : 'm';
                         distanceDisplay = (
                           <div className="distance-cell">
-                            <span className={`dist-val ${log.insideRadius ? 'dist-ok' : 'dist-bad'}`}>
+                            <span className={`dist-val ${activeInRow.insideRadius ? 'dist-ok' : 'dist-bad'}`}>
                               {formattedDist}
                             </span>
                             <span className="dist-unit">{unit}</span>
@@ -344,30 +468,83 @@ export default function GeoLoginActivityPage() {
                       }
 
                       return (
-                        <tr 
-                          key={log._id} 
+                        <tr
+                          key={rec.recordKey}
                           className={`soc-row row-${decision} ${isSelected ? 'selected' : ''}`}
-                          onClick={() => setSelectedLog(log)}
+                          onClick={() => setSelectedLog(rec.latestLog)}
                         >
                           <td>
                             <div className="cell-stack">
-                              <span className="text-strong">{new Date(log.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
-                              <span className="text-muted">{new Date(log.createdAt).toLocaleDateString()}</span>
+                              <span className="text-strong">{rec.dateLabel}</span>
+                              <span className="text-muted">
+                                {rec.counts.total} {rec.counts.total === 1 ? 'Activity' : 'Activities'}
+                              </span>
                             </div>
                           </td>
                           <td>
                             <div className="user-cell">
-                              <div className="user-avatar">{getInitials(log.userDisplayName || log.userUsername)}</div>
+                              <div className="user-avatar">
+                                {getInitials(rec.userDisplayName || rec.userUsername)}
+                              </div>
                               <div className="cell-stack">
-                                <span className="text-strong">{log.userDisplayName || log.userUsername}</span>
-                                <span className="text-muted">@{log.userUsername}</span>
+                                <span className="text-strong">{rec.userDisplayName || rec.userUsername}</span>
+                                <span className="text-muted">@{rec.userUsername}</span>
                               </div>
                             </div>
                           </td>
                           <td>
-                            <span className={`status-badge badge-${decision}`}>
-                              {decision.toUpperCase()}
-                            </span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', maxWidth: '280px' }}>
+                              {rec.activities.map((act, idx) => {
+                                const actDec = act.decision || act.result || 'unknown';
+                                const isActSelected = selectedLog?._id === act._id;
+                                const isOk = actDec === 'allowed' || actDec === 'granted' || actDec === 'verified';
+                                const isDenied = actDec === 'denied';
+                                return (
+                                  <button
+                                    key={act._id || idx}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setSelectedLog(act);
+                                    }}
+                                    title={`${actDec.toUpperCase()} · ${act.matchedLocationName || 'No matched location'}`}
+                                    style={{
+                                      padding: '2px 7px',
+                                      fontSize: '11px',
+                                      fontWeight: 600,
+                                      borderRadius: '999px',
+                                      border: isActSelected
+                                        ? '1.5px solid #1A56FF'
+                                        : '1px solid ' + (isOk ? '#a7f3d0' : isDenied ? '#fecaca' : '#fde68a'),
+                                      background: isActSelected
+                                        ? '#dbeafe'
+                                        : isOk
+                                        ? '#ecfdf5'
+                                        : isDenied
+                                        ? '#fef2f2'
+                                        : '#fffbeb',
+                                      color: isOk ? '#065f46' : isDenied ? '#991b1b' : '#92400e',
+                                      cursor: 'pointer',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {formatTimeShort(act.createdAt)}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                          <td>
+                            <div className="cell-stack">
+                              <span className={`status-badge badge-${decision}`}>
+                                {decision.toUpperCase()}
+                              </span>
+                              {rec.counts.denied > 0 && decision !== 'denied' && (
+                                <span className="text-muted" style={{ fontSize: '10px', color: '#dc2626' }}>
+                                  {rec.counts.denied} denied today
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td>
                             <div className="cell-stack">
@@ -377,18 +554,14 @@ export default function GeoLoginActivityPage() {
                           <td>{distanceDisplay}</td>
                           <td>
                             <div className="cell-stack">
-                              <span className="text-strong">{log.deviceName || log.operatingSystem || '-'}</span>
-                            </div>
-                          </td>
-                          <td>
-                            <div className="cell-stack">
-                              <span className="text-strong">{log.browser || '-'}</span>
+                              <span className="text-strong">{activeInRow.deviceName || activeInRow.operatingSystem || '-'}</span>
+                              <span className="text-muted">{activeInRow.browser || '-'}</span>
                             </div>
                           </td>
                         </tr>
                       );
                     })}
-                    {logs.length === 0 && (
+                    {groupedDailyRecords.length === 0 && (
                       <tr>
                         <td colSpan="7" className="empty-table">No audit logs found.</td>
                       </tr>
@@ -398,7 +571,12 @@ export default function GeoLoginActivityPage() {
               </div>
             </div>
             <div className="split-right">
-              <LiveDetailsPanel log={selectedLog} onOpenSettings={() => setViewMode('settings')} />
+              <LiveDetailsPanel
+                log={selectedLog}
+                dayActivities={selectedRecordActivities}
+                onSelectActivity={setSelectedLog}
+                onOpenSettings={() => setViewMode('settings')}
+              />
             </div>
           </div>
         ) : (

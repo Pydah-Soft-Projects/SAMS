@@ -129,7 +129,7 @@ export default function JattuDashboardPage() {
         </div>
       )}
 
-      <section className="admin-fade-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+      <section className="sams-grid sams-grid--auto admin-fade-in" style={{ marginBottom: '1.5rem' }}>
         <MetricCard icon="registrations" iconColor="primary" label="Total Registrations" value={total} loading={loading} href="/jattu/registrations" />
         <MetricCard icon="roles" iconColor="success" label="Verified" value={statusCounts.verified || 0} loading={loading} />
         <MetricCard icon="entryExit" iconColor="warning" label="Today Entries" value={stats?.todayEntries || 0} loading={loading} href="/jattu/activity" />

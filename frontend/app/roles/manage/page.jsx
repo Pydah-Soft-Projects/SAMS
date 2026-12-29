@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import { formatDate } from '@/lib/formatDate';
 import { formatPayFrequency } from '@/lib/payFrequency';
+import { PageContainer, SectionCard, StatusBadge, EmptyState, LoadingState } from '@/components/ui';
 import { useAuth } from '@/components/AuthProvider';
 import WriteAccess from '@/components/WriteAccess';
 
@@ -53,11 +54,15 @@ export default function ManageRolesPage() {
   }
 
   if (loading) {
-    return <p style={{ color: 'var(--text-muted)' }}>Loading roles...</p>;
+    return (
+      <PageContainer>
+        <LoadingState message="Loading roles…" />
+      </PageContainer>
+    );
   }
 
   return (
-    <div>
+    <PageContainer>
       {error && <p className="error-msg">{error}</p>}
 
       {!canWriteRoles && (
@@ -65,27 +70,32 @@ export default function ManageRolesPage() {
       )}
 
       {roles.length === 0 ? (
-        <div className="empty-state card">
-          <p>No roles created yet.</p>
-          <WriteAccess module="registration_roles">
-            <Link href="/roles/create">
-              <button type="button" className="btn-primary" style={{ marginTop: '1rem' }}>
+        <EmptyState
+          title="No roles created yet"
+          description="Create your first registration role to start onboarding people."
+          action={
+            <WriteAccess module="registration_roles">
+              <Link href="/roles/create" className="btn-primary">
                 Create Your First Role
-              </button>
-            </Link>
-          </WriteAccess>
-        </div>
+              </Link>
+            </WriteAccess>
+          }
+        />
       ) : (
-        <div className="card">
-          <div style={{ marginBottom: '1rem' }}>
-            <h3>All Roles ({roles.length})</h3>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-              Manage role forms, registrations, and activation status
-            </p>
-          </div>
-
-          <div className="table-scroll">
-            <table className="reg-table">
+        <SectionCard
+          title={`All Roles (${roles.length})`}
+          subtitle="Manage role forms, registrations, and activation status"
+          actions={
+            <WriteAccess module="registration_roles">
+              <Link href="/roles/create" className="btn-primary btn-sm">
+                + Create Role
+              </Link>
+            </WriteAccess>
+          }
+          flush
+        >
+          <div className="sams-table-wrap" style={{ border: 'none', borderRadius: 0, boxShadow: 'none' }}>
+            <table className="sams-table">
               <thead>
                 <tr>
                   <th>Role Name</th>
@@ -94,62 +104,64 @@ export default function ManageRolesPage() {
                   <th>Pay Frequency</th>
                   <th>Status</th>
                   <th>Created</th>
-                  {showActions && <th>Actions</th>}
+                  {showActions && <th style={{ textAlign: 'right' }}>Actions</th>}
                 </tr>
               </thead>
               <tbody>
                 {roles.map((role) => (
                   <tr key={role._id} className={!role.isActive ? 'row-inactive' : undefined}>
-                    <td className="name-cell">{role.name}</td>
+                    <td style={{ fontWeight: 600 }}>{role.name}</td>
                     <td>{role.description || '—'}</td>
                     <td>
                       {role.isShiftBased ? (
-                        <span className="badge badge-info">Shift Required</span>
+                        <StatusBadge variant="info">Shift Required</StatusBadge>
                       ) : (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>—</span>
+                        <span className="sams-form-field__hint">—</span>
                       )}
                     </td>
                     <td>
                       {role.payFrequencies?.length ? (
-                        <span style={{ fontSize: '0.85rem' }}>
+                        <span>
                           {role.payFrequencies.map((value) => formatPayFrequency(value)).join(', ')}
                         </span>
                       ) : (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>—</span>
+                        <span className="sams-form-field__hint">—</span>
                       )}
                     </td>
                     <td>
-                      <span className={`badge ${role.isActive ? 'badge-success' : 'badge-danger'}`}>
+                      <StatusBadge variant={role.isActive ? 'success' : 'danger'}>
                         {role.isActive ? 'Active' : 'Inactive'}
-                      </span>
+                      </StatusBadge>
                     </td>
                     <td>{formatDate(role.createdAt)}</td>
                     {showActions && (
-                      <td className="actions-cell">
-                        <WriteAccess module="registration_roles">
-                          <Link href={`/roles/${role._id}/form`}>
-                            <button type="button" className="btn-secondary">Edit Form</button>
-                          </Link>
-                          <button
-                            type="button"
-                            className="btn-secondary"
-                            onClick={() => handleToggleActive(role)}
-                          >
-                            {role.isActive ? 'Deactivate' : 'Activate'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-danger"
-                            onClick={() => handleDelete(role._id, role.name)}
-                          >
-                            Delete
-                          </button>
-                        </WriteAccess>
-                        <WriteAccess module="registrations">
-                          <Link href={`/registrations/register?role=${role._id}`}>
-                            <button type="button" className="btn-primary">Register</button>
-                          </Link>
-                        </WriteAccess>
+                      <td>
+                        <div className="sams-table__actions">
+                          <WriteAccess module="registration_roles">
+                            <Link href={`/roles/${role._id}/form`} className="btn-secondary btn-sm">
+                              Edit Form
+                            </Link>
+                            <button
+                              type="button"
+                              className="btn-secondary btn-sm"
+                              onClick={() => handleToggleActive(role)}
+                            >
+                              {role.isActive ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-danger btn-sm"
+                              onClick={() => handleDelete(role._id, role.name)}
+                            >
+                              Delete
+                            </button>
+                          </WriteAccess>
+                          <WriteAccess module="registrations">
+                            <Link href={`/registrations/register?role=${role._id}`} className="btn-primary btn-sm">
+                              Register
+                            </Link>
+                          </WriteAccess>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -157,8 +169,8 @@ export default function ManageRolesPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </SectionCard>
       )}
-    </div>
+    </PageContainer>
   );
 }

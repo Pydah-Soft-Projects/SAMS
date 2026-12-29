@@ -1,12 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import PageShell from '@/components/PageShell';
 import CameraCapture from '@/components/CameraCapture';
 import SubDepartmentQrScanner from '@/components/SubDepartmentQrScanner';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/components/AuthProvider';
 import { resolvePhotoUrl } from '@/lib/photoUrl';
+import { SectionCard, StatusBadge, LoadingState, EmptyState, ResponsiveModal } from '@/components/ui';
 
 function haversineMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000;
@@ -34,14 +36,30 @@ function formatTimeIst(iso, { timeOnly = false } = {}) {
   }
 }
 
+function getInitials(name) {
+  if (!name) return '?';
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join('');
+}
+
 export default function HrmsMarkAttendancePage() {
   const { user } = useAuth();
   const [context, setContext] = useState(null);
   const [selectedTagId, setSelectedTagId] = useState('');
+  const [employeeSearch, setEmployeeSearch] = useState('');
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // Mobile collapsible shift details & popups
+  const [shiftExpanded, setShiftExpanded] = useState(false);
+  const [detailsModalOpen, setDetailsModalOpen] = useState(false);
+  const [successModal, setSuccessModal] = useState(null);
 
   // GPS state
   const [gps, setGps] = useState(null);
@@ -131,6 +149,25 @@ export default function HrmsMarkAttendancePage() {
     [todayLogs]
   );
 
+  const filteredEmployees = useMemo(() => {
+    const list = Array.isArray(context?.taggedEmployees) ? context.taggedEmployees : [];
+    const q = employeeSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((emp) => {
+      const hay = [
+        emp.displayName,
+        emp.employeeId,
+        emp.hrmsEmployeeId,
+        emp.departmentId?.name,
+        emp.employeeGroupName,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [context?.taggedEmployees, employeeSearch]);
+
   const distanceMeters = useMemo(() => {
     if (!gps || !geoTarget) return null;
     return haversineMeters(
@@ -185,6 +222,40 @@ export default function HrmsMarkAttendancePage() {
   const qrReady =
     !requiresQrStep ||
     Boolean(qrVerifiedData?.subDepartmentId || qrVerifiedData?.departmentId);
+
+  const canSubmit = Boolean(
+    !submitting &&
+      !frsValidating &&
+      frsResult?.status !== 'mismatch' &&
+      qrReady &&
+      photoBlob &&
+      gps &&
+      geoTarget &&
+      isWithinGeoFence
+  );
+
+  const workflowStatus = useMemo(() => {
+    if (!employeeTag) return { label: 'Select Employee', tone: 'neutral' };
+    if (!geoTarget || gpsError) return { label: 'Geo-Fence Issue', tone: 'danger' };
+    if (gpsLoading || !gps) return { label: 'Checking GPS…', tone: 'warning' };
+    if (!isWithinGeoFence) return { label: 'Outside Geo-Fence', tone: 'danger' };
+    if (!qrReady) return { label: 'Awaiting QR Scan', tone: 'warning' };
+    if (!photoBlob) return { label: 'Awaiting Live Photo', tone: 'warning' };
+    if (frsValidating) return { label: 'Validating Face…', tone: 'warning' };
+    if (frsResult?.status === 'mismatch') return { label: 'Face Mismatch', tone: 'danger' };
+    return { label: 'Ready to Mark', tone: 'success' };
+  }, [
+    employeeTag,
+    geoTarget,
+    gpsError,
+    gpsLoading,
+    gps,
+    isWithinGeoFence,
+    qrReady,
+    photoBlob,
+    frsValidating,
+    frsResult?.status,
+  ]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -247,9 +318,18 @@ export default function HrmsMarkAttendancePage() {
       const autoOutNote = res.autoOut
         ? ` Auto-Out scheduled for ${formatTimeIst(res.autoOutAt, { timeOnly: true })}.`
         : '';
-      setSuccessMsg(
-        `${action === 'check_in' ? 'Check-In' : 'Check-Out'} marked successfully (${res.distanceMeters}m from ${res.targetName}).${autoOutNote}`
-      );
+      const msg = `${action === 'check_in' ? 'Check-In' : 'Check-Out'} marked successfully (${res.distanceMeters}m from ${res.targetName}).${autoOutNote}`;
+      setSuccessMsg(msg);
+      setSuccessModal({
+        action,
+        employeeName: employeeTag.displayName,
+        employeeId: employeeTag.employeeId || employeeTag.hrmsEmployeeId,
+        distanceMeters: res.distanceMeters,
+        targetName: res.targetName,
+        autoOut: res.autoOut,
+        autoOutAt: res.autoOutAt,
+        markedAt: new Date().toISOString(),
+      });
       setPhotoBlob(null);
       setFrsResult(null);
       setQrVerifiedData(null);
@@ -265,446 +345,636 @@ export default function HrmsMarkAttendancePage() {
 
   return (
     <PageShell
-      title="Mark Attendance"
-      description="View your employee group, biometric IN/OUT punches, auto-calculated shift, and mark geo-verified photo attendance."
+      eyebrow="HRMS Biometric & Geo Verification"
+      title="Employee Attendance Verification"
+      description="Verify department geo-fence, scan sub-department QR, complete live human face verification, and mark attendance."
+      actions={
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          <StatusBadge variant={workflowStatus.tone}>{workflowStatus.label}</StatusBadge>
+          <Link href="/hrms/reports/attendance" className="btn-secondary btn-sm">
+            Attendance Summary
+          </Link>
+        </div>
+      }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', maxWidth: 1160 }}>
+      <div className="att-page">
         {error && <div className="alert alert-error">{error}</div>}
         {successMsg && <div className="alert alert-success">{successMsg}</div>}
 
+        {/* Full-Width Employee Selection Card */}
         {!loading && !context?.isHrmsTaggedUser && Array.isArray(context?.taggedEmployees) && (
-          <div className="card">
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="mark-att-emp-select">Select Tagged HRMS Employee</label>
-              <select
-                id="mark-att-emp-select"
-                value={selectedTagId}
-                onChange={(e) => setSelectedTagId(e.target.value)}
-              >
-                <option value="">-- Choose an employee --</option>
-                {context.taggedEmployees.map((emp) => (
-                  <option key={emp._id} value={emp._id}>
-                    {emp.displayName} {emp.employeeId ? `(${emp.employeeId})` : ''} —{' '}
-                    {emp.departmentId?.name || 'No Dept'}
-                    {emp.employeeGroupName ? ` · Group: ${emp.employeeGroupName}` : ''}
-                  </option>
-                ))}
-              </select>
+          <div className="att-selector-card">
+            <div className="att-selector-row">
+              <div className="att-selector-field">
+                <label htmlFor="mark-att-emp-search">Search Employee</label>
+                <input
+                  id="mark-att-emp-search"
+                  type="text"
+                  value={employeeSearch}
+                  onChange={(e) => setEmployeeSearch(e.target.value)}
+                  placeholder="Name, HRMS ID, dept, group…"
+                />
+              </div>
+
+              <div className="att-selector-field">
+                <label htmlFor="mark-att-emp-select">
+                  Select HRMS Employee ({filteredEmployees.length})
+                </label>
+                <select
+                  id="mark-att-emp-select"
+                  value={selectedTagId}
+                  onChange={(e) => {
+                    setSelectedTagId(e.target.value);
+                    setQrVerifiedData(null);
+                    setQrRawPayload('');
+                    setPhotoBlob(null);
+                    setFrsResult(null);
+                  }}
+                >
+                  <option value="">-- Choose an employee --</option>
+                  {filteredEmployees.map((emp) => (
+                    <option key={emp._id} value={emp._id}>
+                      {emp.displayName} {emp.employeeId ? `(${emp.employeeId})` : ''} —{' '}
+                      {emp.departmentId?.name || 'No Dept'}
+                      {emp.employeeGroupName ? ` · Group: ${emp.employeeGroupName}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedTagId && (
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={() => {
+                    setSelectedTagId('');
+                    setEmployeeSearch('');
+                  }}
+                >
+                  Clear
+                </button>
+              )}
             </div>
           </div>
         )}
 
         {loading ? (
-          <div className="card">
-            <p className="text-muted">Loading attendance details...</p>
-          </div>
+          <LoadingState message="Loading attendance verification context…" />
         ) : !employeeTag ? (
-          <div className="empty-state">
-            <p>
-              {user?.isHrmsTaggedUser
+          <EmptyState
+            title={
+              user?.isHrmsTaggedUser
+                ? 'Employee Record Unavailable'
+                : 'Select an HRMS Employee'
+            }
+            description={
+              user?.isHrmsTaggedUser
                 ? 'Your tagged employee record could not be loaded.'
-                : 'Select a tagged HRMS employee above to view biometrics and mark attendance.'}
-            </p>
-          </div>
+                : 'Choose a tagged HRMS employee above to view shift, geo-fence, and start verification.'
+            }
+          />
         ) : (
-          <>
-            <div className="grid-2" style={{ alignItems: 'start' }}>
-              {/* Left column: Employee, Employee Group & Shift, Geo-location */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                <div className="card">
-                  <h3>Employee &amp; Department</h3>
-                  <div style={{ display: 'grid', gap: '0.55rem', marginTop: '0.75rem', fontSize: '0.88rem' }}>
-                    <div>
-                      <span className="text-muted">Name: </span>
-                      <strong>{employeeTag.displayName}</strong>
-                    </div>
-                    <div>
-                      <span className="text-muted">HRMS ID: </span>
-                      <strong>{employeeTag.employeeId || employeeTag.hrmsEmployeeId}</strong>
-                    </div>
-                    <div>
-                      <span className="text-muted">Department: </span>
-                      <strong>{employeeTag.departmentId?.name || '—'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-muted">Sub-Department: </span>
-                      <strong>{employeeTag.subDepartmentId?.name || '—'}</strong>
-                    </div>
-                    <div>
-                      <span className="text-muted">Designation: </span>
-                      <strong>{employeeTag.designationId?.name || '—'}</strong>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
-                      <span className="text-muted">HRMS FRS: </span>
-                      {context?.frsRegistration?.registered ? (
-                        <span className="badge badge-success">FRS Registered</span>
-                      ) : (
-                        <span className="badge badge-warning">FRS Not Registered</span>
-                      )}
-                      {context?.frsRegistration?.photoUrl && (
-                        <img
-                          src={resolvePhotoUrl(context.frsRegistration.photoUrl)}
-                          alt={employeeTag.displayName}
-                          style={{
-                            width: 28,
-                            height: 28,
-                            borderRadius: '50%',
-                            objectFit: 'cover',
-                            border: '1px solid var(--border-subtle)',
-                          }}
-                        />
-                      )}
-                    </div>
+          <div className="att-main-grid">
+            {/* LEFT COLUMN (40%): Employee Info, Group & Shift, Geo-Location */}
+            <div className="att-left-col">
+              {/* 1. Employee Information Card */}
+              <SectionCard
+                title="Employee Information"
+                actions={
+                  <StatusBadge variant={context?.frsRegistration?.registered ? 'success' : 'warning'}>
+                    {context?.frsRegistration?.registered ? 'FRS Registered' : 'FRS Not Registered'}
+                  </StatusBadge>
+                }
+              >
+                <div className="att-emp-header">
+                  <div className="att-emp-avatar">
+                    {context?.frsRegistration?.photoUrl ? (
+                      <img
+                        src={resolvePhotoUrl(context.frsRegistration.photoUrl)}
+                        alt={employeeTag.displayName}
+                      />
+                    ) : (
+                      <span>{getInitials(employeeTag.displayName)}</span>
+                    )}
+                  </div>
+                  <div className="att-emp-identity">
+                    <h3>{employeeTag.displayName}</h3>
+                    <p>
+                      HRMS ID: <strong>{employeeTag.employeeId || employeeTag.hrmsEmployeeId}</strong>
+                    </p>
                   </div>
                 </div>
 
-                {/* Separate Employee Group & Auto-Calculated Shift Card */}
-                <div className="card">
-                  <h3>Employee Group &amp; Auto-Calculated Shift</h3>
-                  <div style={{ display: 'grid', gap: '0.6rem', marginTop: '0.75rem', fontSize: '0.88rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <span className="text-muted">Employee Group: </span>
+                <div className="att-kv-grid">
+                  <div className="att-kv-item">
+                    <span className="att-kv-label">Department</span>
+                    <span className="att-kv-value">{employeeTag.departmentId?.name || '—'}</span>
+                  </div>
+                  <div className="att-kv-item">
+                    <span className="att-kv-label">Sub-Department</span>
+                    <span className="att-kv-value">{employeeTag.subDepartmentId?.name || '—'}</span>
+                  </div>
+                  <div className="att-kv-item att-kv-item--full">
+                    <span className="att-kv-label">Designation</span>
+                    <span className="att-kv-value">{employeeTag.designationId?.name || '—'}</span>
+                  </div>
+                </div>
+              </SectionCard>
+
+              {/* 2. Employee Group & Shift Card (Collapsible on Mobile) */}
+              <SectionCard
+                title="Employee Group & Shift"
+                actions={
+                  <button
+                    type="button"
+                    className="att-collapse-btn"
+                    onClick={() => setShiftExpanded((v) => !v)}
+                    aria-expanded={shiftExpanded}
+                  >
+                    {shiftExpanded ? 'Hide Details' : 'Show Details'}
+                  </button>
+                }
+              >
+                <div className="att-kv-grid">
+                  <div className="att-kv-item">
+                    <span className="att-kv-label">Employee Group</span>
+                    <div style={{ marginTop: '0.15rem' }}>
                       {employeeGroup?.name ? (
-                        <span className="badge badge-info">
+                        <StatusBadge variant="info">
                           {employeeGroup.name}
                           {employeeGroup.code ? ` (${employeeGroup.code})` : ''}
-                        </span>
+                        </StatusBadge>
                       ) : (
-                        <span className="badge badge-secondary">Not Assigned</span>
+                        <StatusBadge variant="neutral">Not Assigned</StatusBadge>
                       )}
                     </div>
+                  </div>
 
-                    {autoCalculatedShift ? (
-                      <>
-                        <div>
-                          <span className="text-muted">Auto-Calculated Shift: </span>
-                          <strong>{autoCalculatedShift.name}</strong>
-                          {(autoCalculatedShift.startTime || autoCalculatedShift.endTime) && (
-                            <span className="text-muted">
-                              {' '}
-                              ({autoCalculatedShift.startTime || '—'} – {autoCalculatedShift.endTime || '—'})
-                            </span>
-                          )}
-                        </div>
-                        <div>
-                          <span className="text-muted">Calculated Hours: </span>
-                          <strong>{autoCalculatedShift.calculatedHours ?? autoCalculatedShift.durationHours} hrs</strong>
-                        </div>
-                      </>
-                    ) : (
-                      <p className="field-hint" style={{ margin: 0 }}>
-                        No shift schedule returned for today; default 8h Auto-Out window applies.
-                      </p>
-                    )}
-
-                    {/* Initial Login Auto-Out Status */}
-                    <div
-                      style={{
-                        marginTop: '0.35rem',
-                        padding: '0.6rem 0.75rem',
-                        borderRadius: 8,
-                        background: 'var(--surface-secondary)',
-                        border: '1px solid var(--border-color)',
-                      }}
-                    >
-                      {initialAutoOutLog ? (
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span>
-                            <strong>Initial Scan Auto-Out:</strong>{' '}
-                            {formatTimeIst(initialAutoOutLog.autoOutAt, { timeOnly: true })}
-                          </span>
-                          <span
-                            className={`badge ${
-                              initialAutoOutLog.autoOutStatus === 'completed'
-                                ? 'badge-success'
-                                : 'badge-warning'
-                            }`}
-                          >
-                            {initialAutoOutLog.autoOutStatus === 'completed'
-                              ? 'Auto-Out Completed'
-                              : 'Auto-Out Scheduled'}
-                          </span>
-                        </div>
-                      ) : (
-                        <span className="text-muted">
-                          Initial scan is marked as <strong>Entry</strong>. Based on the Employee Group, shift &amp; hours are calculated and <strong>Checkout is automated</strong>
-                          {autoCalculatedShift?.autoOutAt
-                            ? ` at ${formatTimeIst(autoCalculatedShift.autoOutAt, { timeOnly: true })}`
-                            : ''}
-                          .
-                        </span>
-                      )}
-                    </div>
+                  <div className="att-kv-item">
+                    <span className="att-kv-label">Auto-Calculated Shift</span>
+                    <span className="att-kv-value">
+                      {autoCalculatedShift ? autoCalculatedShift.name : 'Default 8h Window'}
+                    </span>
                   </div>
                 </div>
 
-                {/* Department Geo-Location Check */}
-                <div className="card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                    <h3 style={{ margin: 0 }}>Department Geo-Location Check</h3>
-                    <button
-                      type="button"
-                      className="btn-secondary btn-sm"
-                      onClick={fetchLocation}
-                      disabled={gpsLoading}
-                    >
-                      {gpsLoading ? 'Locating...' : 'Refresh GPS'}
-                    </button>
-                  </div>
-
-                  {!geoTarget ? (
-                    <div className="alert alert-error" style={{ marginTop: '0.85rem' }}>
-                      No geo-location is tagged to {employeeTag.subDepartmentId?.name || employeeTag.departmentId?.name || 'this department'}. Ask an administrator to add a geo-tag in HRMS Departments / Sub-Departments.
+                <div className={shiftExpanded ? '' : 'att-shift-body--collapsed'}>
+                  {autoCalculatedShift ? (
+                    <div className="att-kv-grid" style={{ marginTop: '0.75rem' }}>
+                      <div className="att-kv-item">
+                        <span className="att-kv-label">Shift Window</span>
+                        <span className="att-kv-value">
+                          {autoCalculatedShift.startTime || '—'} – {autoCalculatedShift.endTime || '—'}
+                        </span>
+                      </div>
+                      <div className="att-kv-item">
+                        <span className="att-kv-label">Calculated Hours</span>
+                        <span className="att-kv-value">
+                          {autoCalculatedShift.calculatedHours ?? autoCalculatedShift.durationHours} hrs
+                        </span>
+                      </div>
                     </div>
                   ) : (
-                    <div style={{ display: 'grid', gap: '0.65rem', marginTop: '0.85rem', fontSize: '0.88rem' }}>
-                      <div>
-                        <span className="text-muted">Target ({geoTarget.source === 'sub_department' ? 'Sub-Dept' : 'Department'}): </span>
-                        <strong>{geoTarget.name}</strong>
-                        {geoTarget.address ? ` · ${geoTarget.address}` : ''}
-                      </div>
-                      <div>
-                        <span className="text-muted">Allowed Radius: </span>
-                        <strong>{geoTarget.radius} m</strong>
-                      </div>
-
-                      {gpsError ? (
-                        <div className="alert alert-error">{gpsError}</div>
-                      ) : gps ? (
-                        <>
-                          <div>
-                            <span className="text-muted">Your Coordinates: </span>
-                            <span className="font-mono">
-                              {gps.latitude.toFixed(6)}, {gps.longitude.toFixed(6)}
-                            </span>
-                            {gps.accuracy ? ` (±${gps.accuracy}m)` : ''}
-                          </div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <span className="text-muted">Distance: </span>
-                            <strong>{distanceMeters} m</strong>
-                            <span className={`badge ${isWithinGeoFence ? 'badge-success' : 'badge-danger'}`}>
-                              {isWithinGeoFence ? 'Within Geo-Fence' : 'Outside Geo-Fence'}
-                            </span>
-                          </div>
-                        </>
-                      ) : (
-                        <p className="field-hint">Fetching your current GPS position...</p>
-                      )}
-                    </div>
+                    <p className="sams-form-field__hint" style={{ marginTop: '0.65rem' }}>
+                      No shift schedule returned for today; default 8h Auto-Out window applies.
+                    </p>
                   )}
+
+                  <div className="att-shift-banner">
+                    {initialAutoOutLog ? (
+                      <>
+                        <span>
+                          <strong>Initial Scan Auto-Out:</strong>{' '}
+                          {formatTimeIst(initialAutoOutLog.autoOutAt, { timeOnly: true })}
+                        </span>
+                        <StatusBadge
+                          variant={initialAutoOutLog.autoOutStatus === 'completed' ? 'success' : 'warning'}
+                        >
+                          {initialAutoOutLog.autoOutStatus === 'completed'
+                            ? 'Auto-Out Completed'
+                            : 'Auto-Out Scheduled'}
+                        </StatusBadge>
+                      </>
+                    ) : (
+                      <span>
+                        Initial scan marks <strong>Entry</strong>. Checkout is automated
+                        {autoCalculatedShift?.autoOutAt
+                          ? ` at ${formatTimeIst(autoCalculatedShift.autoOutAt, { timeOnly: true })}`
+                          : ''}
+                        .
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </SectionCard>
+
+              {/* 3. Geo-Location Verification Card */}
+              <SectionCard
+                title="Geo-Location Verification"
+                actions={
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={fetchLocation}
+                    disabled={gpsLoading}
+                  >
+                    {gpsLoading ? 'Locating…' : 'Refresh GPS'}
+                  </button>
+                }
+              >
+                {!geoTarget ? (
+                  <div className="alert alert-error">
+                    No geo-location is tagged to{' '}
+                    {employeeTag.subDepartmentId?.name || employeeTag.departmentId?.name || 'this department'}.
+                    Ask an administrator to add a geo-tag in HRMS Departments / Sub-Departments.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                    <div className="att-kv-grid">
+                      <div className="att-kv-item">
+                        <span className="att-kv-label">
+                          Target ({geoTarget.source === 'sub_department' ? 'Sub-Dept' : 'Department'})
+                        </span>
+                        <span className="att-kv-value">
+                          {geoTarget.name}
+                          {geoTarget.address ? ` · ${geoTarget.address}` : ''}
+                        </span>
+                      </div>
+                      <div className="att-kv-item">
+                        <span className="att-kv-label">Allowed Radius</span>
+                        <span className="att-kv-value">{geoTarget.radius} m</span>
+                      </div>
+                    </div>
+
+                    {gpsError ? (
+                      <div className="alert alert-error">{gpsError}</div>
+                    ) : gps ? (
+                      <div className="att-kv-grid">
+                        <div className="att-kv-item">
+                          <span className="att-kv-label">Current Coordinates</span>
+                          <span className="att-kv-value" style={{ fontFamily: 'var(--font-mono)', fontSize: '0.78rem' }}>
+                            {gps.latitude.toFixed(6)}, {gps.longitude.toFixed(6)}
+                            {gps.accuracy ? ` (±${gps.accuracy}m)` : ''}
+                          </span>
+                        </div>
+                        <div className="att-kv-item">
+                          <span className="att-kv-label">Distance &amp; Status</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.15rem' }}>
+                            <strong>{distanceMeters} m</strong>
+                            <StatusBadge variant={isWithinGeoFence ? 'success' : 'danger'}>
+                              {isWithinGeoFence ? 'Within Geo-Fence' : 'Outside Geo-Fence'}
+                            </StatusBadge>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <StatusBadge variant="warning">Checking location…</StatusBadge>
+                    )}
+                  </div>
+                )}
+              </SectionCard>
+            </div>
+
+            {/* RIGHT COLUMN (60%): Attendance Verification Workspace + Biometric Punches */}
+            <div className="att-right-col">
+              {/* Mobile-only compact status & details bar (keeps screen scroll-free) */}
+              <div className="att-mobile-status-bar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: '0.82rem', color: 'var(--text-primary)' }}>
+                    {employeeTag.displayName}
+                  </strong>
+                  <StatusBadge variant={geoTarget && isWithinGeoFence ? 'success' : gpsLoading ? 'warning' : 'danger'}>
+                    {gpsLoading
+                      ? 'GPS…'
+                      : isWithinGeoFence
+                      ? `In Fence (${distanceMeters}m)`
+                      : geoTarget
+                      ? `Outside (${distanceMeters ?? '?'}m)`
+                      : 'No Geo-Tag'}
+                  </StatusBadge>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm"
+                    onClick={fetchLocation}
+                    disabled={gpsLoading}
+                    style={{ padding: '0.28rem 0.55rem', fontSize: '0.72rem' }}
+                  >
+                    GPS
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-sm att-mobile-only-btn"
+                    onClick={() => setDetailsModalOpen(true)}
+                    style={{ padding: '0.28rem 0.55rem', fontSize: '0.72rem' }}
+                  >
+                    Details
+                  </button>
                 </div>
               </div>
 
-              {/* Right column: Mandatory Camera Photo + Biometric IN/OUTs */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-                <form className="card" onSubmit={handleSubmit}>
-                  <div className="stage-indicator" style={{ marginBottom: '1rem' }}>
-                    <div className={`stage ${qrReady ? 'done' : 'active'}`}>
-                      1. {employeeTag.subDepartmentId?._id ? 'Sub-Department QR' : 'Department QR'}
-                    </div>
-                    <div className={`stage ${photoBlob ? 'done' : qrReady ? 'active' : ''}`}>
-                      2. Live Human Photo
-                    </div>
+              <form className="att-workspace" onSubmit={handleSubmit}>
+                <div className="att-workspace__head">
+                  <h2 className="att-workspace__title">Attendance Verification Workspace</h2>
+                  <StatusBadge variant={workflowStatus.tone}>{workflowStatus.label}</StatusBadge>
+                </div>
+
+                {/* Progress Stepper */}
+                <div className="att-stepper">
+                  <div className={`att-step ${qrReady ? 'att-step--done' : 'att-step--active'}`}>
+                    <span className="att-step__num">
+                      <span>{qrReady ? '✓' : '1'}</span>
+                    </span>
+                    <span>
+                      {employeeTag.subDepartmentId?._id ? 'Sub-Dept QR' : 'Department QR'}
+                    </span>
                   </div>
 
-                  <h3>
-                    Step 1:{' '}
-                    {employeeTag.subDepartmentId?._id ? 'Sub-Department QR Scan' : 'Department QR Scan'}
-                  </h3>
-                  <p className="field-hint" style={{ marginBottom: '0.75rem' }}>
-                    Scan the QR code of{' '}
-                    <strong>
-                      {employeeTag.subDepartmentId?.name ||
-                        employeeTag.departmentId?.name ||
-                        'your Department'}
-                    </strong>
-                    . Step 2 opens automatically once verified.
-                  </p>
+                  <div
+                    className={`att-step ${
+                      photoBlob && frsResult?.status !== 'mismatch'
+                        ? 'att-step--done'
+                        : qrReady
+                        ? 'att-step--active'
+                        : ''
+                    }`}
+                  >
+                    <span className="att-step__num">
+                      <span>{photoBlob ? '✓' : '2'}</span>
+                    </span>
+                    <span>Live Human Photo</span>
+                  </div>
 
-                  <SubDepartmentQrScanner
-                    expectedSubDepartmentId={employeeTag.subDepartmentId?._id || ''}
-                    expectedSubDepartmentName={employeeTag.subDepartmentId?.name || ''}
-                    expectedDepartmentId={employeeTag.departmentId?._id || ''}
-                    expectedDepartmentName={employeeTag.departmentId?.name || ''}
-                    verifiedData={qrVerifiedData}
-                    autoStart={requiresQrStep && !qrVerifiedData}
-                    onVerified={(parsed, raw) => {
-                      setQrVerifiedData(parsed);
-                      setQrRawPayload(raw);
-                    }}
-                    onReset={() => {
-                      setQrVerifiedData(null);
-                      setQrRawPayload('');
-                      setPhotoBlob(null);
-                      setFrsResult(null);
-                    }}
-                  />
+                  <div className={`att-step ${canSubmit ? 'att-step--active' : ''}`}>
+                    <span className="att-step__num">
+                      <span>3</span>
+                    </span>
+                    <span>Attendance Action</span>
+                  </div>
+                </div>
 
-                  <hr className="divider" />
-
-                  <h3>Step 2: Live Human Photo Verification (Mandatory)</h3>
-                  <p className="field-hint" style={{ marginBottom: '0.85rem' }}>
-                    {qrReady
-                      ? 'Physical human face & liveness check is active (screens/photos are blocked).'
-                      : 'Complete Step 1 (Sub-Department QR scan) to auto-open the camera.'}
-                  </p>
-
-                  {qrReady ? (
-                    <>
-                      <CameraCapture
-                        onCapture={handlePhotoCapture}
-                        label="Capture Live Photo"
-                        autoStart={true}
-                        defaultFacingMode="user"
-                        requireHumanLiveness={true}
-                      />
-
-                      {frsValidating && (
-                        <div className="alert alert-info" style={{ marginTop: '0.75rem' }}>
-                          Validating face against HRMS FRS...
-                        </div>
-                      )}
-
-                      {!frsValidating && frsResult && (
-                        <div
-                          className={`alert ${
-                            frsResult.status === 'matched'
-                              ? 'alert-success'
-                              : frsResult.status === 'unregistered'
-                                ? 'alert-warning'
-                                : 'alert-error'
-                          }`}
-                          style={{ marginTop: '0.75rem' }}
-                        >
+                {/* Stages 1 & 2: Vertical on Desktop, Side-by-Side on Mobile */}
+                <div className="att-stages-grid">
+                  {/* Stage 1: Sub-Department QR Verification */}
+                  <div className="att-stage">
+                    <div className="att-stage__head">
+                      <div>
+                        <span className="att-stage__eyebrow">Stage 1</span>
+                        <h3 className="att-stage__title">
+                          {employeeTag.subDepartmentId?._id
+                            ? 'Sub-Dept QR'
+                            : 'Department QR'}
+                        </h3>
+                        <p className="att-stage__desc">
+                          Scan the QR code for{' '}
                           <strong>
-                            {frsResult.status === 'matched'
-                              ? 'FRS Verification Success: '
-                              : frsResult.status === 'unregistered'
-                                ? 'FRS Not Registered: '
-                                : 'FRS Verification Failed: '}
+                            {employeeTag.subDepartmentId?.name ||
+                              employeeTag.departmentId?.name ||
+                              'your Department'}
                           </strong>
-                          {frsResult.message}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="empty-state" style={{ padding: '1.5rem' }}>
-                      <p style={{ margin: 0 }}>Waiting for Step 1 (Sub-Department QR scan)...</p>
+                          . Stage 2 opens automatically once verified.
+                        </p>
+                      </div>
+                      <StatusBadge variant={qrReady ? 'success' : 'warning'}>
+                        {qrReady ? 'Verified' : 'Pending'}
+                      </StatusBadge>
                     </div>
-                  )}
 
-                  <div className="form-group" style={{ marginTop: '1rem' }}>
-                    <label htmlFor="mark-att-action">Attendance Action</label>
-                    <select
-                      id="mark-att-action"
-                      value={action}
-                      onChange={(e) => setAction(e.target.value)}
-                    >
-                      <option value="check_in">Check In (Initial Scan — Auto-Out)</option>
-                      <option value="check_out">Check Out</option>
-                    </select>
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="mark-att-notes">Notes (Optional)</label>
-                    <input
-                      id="mark-att-notes"
-                      type="text"
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Optional remark"
+                    <SubDepartmentQrScanner
+                      expectedSubDepartmentId={employeeTag.subDepartmentId?._id || ''}
+                      expectedSubDepartmentName={employeeTag.subDepartmentId?.name || ''}
+                      expectedDepartmentId={employeeTag.departmentId?._id || ''}
+                      expectedDepartmentName={employeeTag.departmentId?.name || ''}
+                      allowedSubDepartments={context?.allowedSubDepartments || []}
+                      allowedDepartments={context?.allowedDepartments || []}
+                      verifiedData={qrVerifiedData}
+                      autoStart={requiresQrStep && !qrVerifiedData}
+                      onVerified={(parsed, raw) => {
+                        setQrVerifiedData(parsed);
+                        setQrRawPayload(raw);
+                      }}
+                      onReset={() => {
+                        setQrVerifiedData(null);
+                        setQrRawPayload('');
+                        setPhotoBlob(null);
+                        setFrsResult(null);
+                      }}
                     />
                   </div>
 
-                  <button
-                    type="submit"
-                    className="btn-primary btn-block"
-                    disabled={
-                      submitting ||
-                      frsValidating ||
-                      frsResult?.status === 'mismatch' ||
-                      !qrReady ||
-                      !photoBlob ||
-                      !gps ||
-                      !geoTarget ||
-                      !isWithinGeoFence
-                    }
-                  >
-                    {submitting
-                      ? 'Marking Attendance...'
-                      : action === 'check_in'
-                        ? 'Mark Check-In (Auto-Out)'
-                        : 'Mark Check-Out'}
-                  </button>
-                </form>
-
-                {/* Biometric IN & OUTs (Today) */}
-                <div className="card">
-                  <h3>Biometric IN &amp; OUTs (Today)</h3>
-                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.6rem', fontSize: '0.85rem' }}>
-                    <div>
-                      <span className="text-muted">First IN: </span>
-                      <strong>{formatTimeIst(context?.firstIn, { timeOnly: true })}</strong>
+                  {/* Stage 2: Live Human Photo Verification */}
+                  <div className="att-stage">
+                    <div className="att-stage__head">
+                      <div>
+                        <span className="att-stage__eyebrow">Stage 2</span>
+                        <h3 className="att-stage__title">Live Human Photo</h3>
+                        <p className="att-stage__desc">
+                          {qrReady
+                            ? 'Physical human face & liveness check is active (screens/photos are blocked).'
+                            : 'Complete Stage 1 (QR scan) to activate the live camera.'}
+                        </p>
+                      </div>
+                      <StatusBadge
+                        variant={
+                          frsResult?.status === 'matched'
+                            ? 'success'
+                            : frsResult?.status === 'mismatch'
+                            ? 'danger'
+                            : photoBlob
+                            ? 'info'
+                            : 'neutral'
+                        }
+                      >
+                        {frsValidating
+                          ? 'Validating…'
+                          : frsResult?.status === 'matched'
+                          ? 'Matched'
+                          : frsResult?.status === 'mismatch'
+                          ? 'Mismatch'
+                          : photoBlob
+                          ? 'Captured'
+                          : 'Waiting'}
+                      </StatusBadge>
                     </div>
+
+                    {qrReady ? (
+                      <div className="att-camera-box">
+                        <CameraCapture
+                          onCapture={handlePhotoCapture}
+                          label="Capture Live Photo"
+                          autoStart={true}
+                          defaultFacingMode="user"
+                          requireHumanLiveness={true}
+                        />
+
+                        {frsValidating && (
+                          <div className="alert alert-info" style={{ marginTop: '0.5rem', fontSize: '0.78rem', padding: '0.45rem 0.65rem' }}>
+                            Validating face against HRMS FRS…
+                          </div>
+                        )}
+
+                        {!frsValidating && frsResult && (
+                          <div
+                            className={`alert ${
+                              frsResult.status === 'matched'
+                                ? 'alert-success'
+                                : frsResult.status === 'unregistered'
+                                ? 'alert-warning'
+                                : 'alert-error'
+                            }`}
+                            style={{ marginTop: '0.5rem', fontSize: '0.78rem', padding: '0.45rem 0.65rem' }}
+                          >
+                            <strong>
+                              {frsResult.status === 'matched'
+                                ? 'FRS Matched: '
+                                : frsResult.status === 'unregistered'
+                                ? 'Unregistered: '
+                                : 'Mismatch: '}
+                            </strong>
+                            {frsResult.message}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <EmptyState
+                        title="Scan QR First"
+                        description="Complete Stage 1 QR scan to open the camera."
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {/* Stage 3: Attendance Action */}
+                <div className="att-stage att-stage--action">
+                  <div className="att-stage__head">
                     <div>
-                      <span className="text-muted">Last OUT: </span>
-                      <strong>{formatTimeIst(context?.lastOut, { timeOnly: true })}</strong>
+                      <span className="att-stage__eyebrow">Stage 3</span>
+                      <h3 className="att-stage__title">Attendance Action</h3>
+                      <p className="att-stage__desc">
+                        Confirm your punch action and submit once all verification checks pass.
+                      </p>
+                    </div>
+                    <div className="att-checklist">
+                      <StatusBadge variant={isWithinGeoFence ? 'success' : 'danger'}>
+                        Geo-Fence
+                      </StatusBadge>
+                      <StatusBadge variant={qrReady ? 'success' : 'warning'}>QR</StatusBadge>
+                      <StatusBadge variant={photoBlob ? 'success' : 'warning'}>Live Photo</StatusBadge>
                     </div>
                   </div>
-                  {biometricPunches.length === 0 ? (
-                    <div style={{ marginTop: '0.65rem' }}>
-                      {context?.biometricNotice ? (
-                        <div className="field-hint" style={{ color: 'var(--color-warning-hover, #d97706)' }}>
-                          {context.biometricNotice}
-                        </div>
-                      ) : (
-                        <p className="field-hint">
-                          No biometric punches recorded in HRMS for today yet.
-                        </p>
-                      )}
+
+                  <div className="att-action-grid">
+                    <div className="sams-form-field">
+                      <label className="sams-form-field__label" htmlFor="mark-att-action">
+                        Attendance Action
+                      </label>
+                      <select
+                        id="mark-att-action"
+                        value={action}
+                        onChange={(e) => setAction(e.target.value)}
+                      >
+                        <option value="check_in">Check In (Initial Scan — Auto-Out)</option>
+                        <option value="check_out">Check Out</option>
+                      </select>
                     </div>
-                  ) : (
-                    <div className="table-scroll" style={{ marginTop: '0.75rem' }}>
-                      <table className="reg-table">
-                        <thead>
-                          <tr>
-                            <th>Direction</th>
-                            <th>Time (IST)</th>
-                            <th>Device / Source</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {biometricPunches.map((punch, idx) => (
-                            <tr key={punch._id || idx}>
-                              <td>
-                                <span
-                                  className={`badge ${
-                                    String(punch.type).includes('IN') ? 'badge-success' : 'badge-warning'
-                                  }`}
-                                >
-                                  {punch.type}
-                                </span>
-                              </td>
-                              <td>{formatTimeIst(punch.timestamp, { timeOnly: true })}</td>
-                              <td>{punch.deviceName || punch.subType || 'Biometric'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+
+                    <div className="sams-form-field">
+                      <label className="sams-form-field__label" htmlFor="mark-att-notes">
+                        Notes (Optional)
+                      </label>
+                      <input
+                        id="mark-att-notes"
+                        type="text"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Optional remark"
+                      />
                     </div>
-                  )}
+                  </div>
+
+                  <div className="att-submit-bar">
+                    <button
+                      type="submit"
+                      className="btn-primary att-submit-btn"
+                      disabled={!canSubmit}
+                    >
+                      {submitting
+                        ? 'Marking Attendance…'
+                        : action === 'check_in'
+                        ? 'Mark Check-In (Auto-Out)'
+                        : 'Mark Check-Out'}
+                    </button>
+                  </div>
                 </div>
+              </form>
+
+              {/* Biometric IN & OUTs (Today) */}
+              <div className="att-biometric-desktop">
+                <SectionCard
+                  title="Biometric IN & OUTs (Today)"
+                actions={
+                  <div style={{ display: 'flex', gap: '0.75rem', fontSize: '0.82rem', flexWrap: 'wrap' }}>
+                    <span>
+                      <span className="sams-form-field__hint">First IN: </span>
+                      <strong>{formatTimeIst(context?.firstIn, { timeOnly: true })}</strong>
+                    </span>
+                    <span>
+                      <span className="sams-form-field__hint">Last OUT: </span>
+                      <strong>{formatTimeIst(context?.lastOut, { timeOnly: true })}</strong>
+                    </span>
+                  </div>
+                }
+                flush={biometricPunches.length > 0}
+              >
+                {biometricPunches.length === 0 ? (
+                  context?.biometricNotice ? (
+                    <p className="sams-form-field__hint" style={{ color: 'var(--color-warning-hover)', margin: 0 }}>
+                      {context.biometricNotice}
+                    </p>
+                  ) : (
+                    <p className="sams-form-field__hint" style={{ margin: 0 }}>
+                      No biometric punches recorded in HRMS for today yet.
+                    </p>
+                  )
+                ) : (
+                  <div className="sams-table-wrap" style={{ border: 'none', borderRadius: 0, boxShadow: 'none' }}>
+                    <table className="sams-table">
+                      <thead>
+                        <tr>
+                          <th>Direction</th>
+                          <th>Time (IST)</th>
+                          <th>Device / Source</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {biometricPunches.map((punch, idx) => (
+                          <tr key={punch._id || idx}>
+                            <td>
+                              <StatusBadge variant={String(punch.type).includes('IN') ? 'success' : 'warning'}>
+                                {punch.type}
+                              </StatusBadge>
+                            </td>
+                            <td>{formatTimeIst(punch.timestamp, { timeOnly: true })}</td>
+                            <td>{punch.deviceName || punch.subType || 'Biometric'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </SectionCard>
               </div>
             </div>
-          </>
+          </div>
         )}
 
         {/* Recent Attendance Marks */}
         {history.length > 0 && (
-          <div className="card">
-            <h3>Recent Attendance Marks</h3>
-            <div className="table-scroll" style={{ marginTop: '0.75rem' }}>
-              <table className="reg-table">
+          <div className="att-history-desktop">
+          <SectionCard title="Recent Attendance Marks" subtitle={`${history.length} recent record(s)`} flush>
+            <div className="sams-table-wrap" style={{ border: 'none', borderRadius: 0, boxShadow: 'none' }}>
+              <table className="sams-table">
                 <thead>
                   <tr>
                     <th>Photo</th>
@@ -725,22 +995,22 @@ export default function HrmsMarkAttendancePage() {
                           <img
                             src={resolvePhotoUrl(item.photoPath)}
                             alt={item.displayName}
-                            style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 8 }}
+                            style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 8 }}
                           />
                         ) : (
                           '—'
                         )}
                       </td>
                       <td>
-                        <span className={`badge ${item.action === 'check_in' ? 'badge-success' : 'badge-info'}`}>
+                        <StatusBadge variant={item.action === 'check_in' ? 'success' : 'info'}>
                           {item.action === 'check_in' ? 'Check In' : 'Check Out'}
-                        </span>
+                        </StatusBadge>
                       </td>
                       <td>{formatTimeIst(item.markedAt)}</td>
                       <td>
                         <div>{item.employeeGroupName || '—'}</div>
                         {item.shift?.name && (
-                          <div className="sub-text">
+                          <div className="sams-form-field__hint">
                             {item.shift.name}
                             {item.shift.startTime ? ` (${item.shift.startTime}–${item.shift.endTime})` : ''}
                           </div>
@@ -748,14 +1018,10 @@ export default function HrmsMarkAttendancePage() {
                       </td>
                       <td>
                         {item.autoOut ? (
-                          <span
-                            className={`badge ${
-                              item.autoOutStatus === 'completed' ? 'badge-success' : 'badge-warning'
-                            }`}
-                          >
+                          <StatusBadge variant={item.autoOutStatus === 'completed' ? 'success' : 'warning'}>
                             {item.autoOutStatus === 'completed' ? 'Completed' : 'Scheduled'}{' '}
                             {item.autoOutAt ? `· ${formatTimeIst(item.autoOutAt, { timeOnly: true })}` : ''}
-                          </span>
+                          </StatusBadge>
                         ) : (
                           '—'
                         )}
@@ -768,8 +1034,143 @@ export default function HrmsMarkAttendancePage() {
                 </tbody>
               </table>
             </div>
+          </SectionCard>
           </div>
         )}
+
+        {/* Success Confirmation Popup Modal (with OK button) */}
+        <ResponsiveModal
+          open={Boolean(successModal)}
+          onClose={() => setSuccessModal(null)}
+          title={
+            successModal?.action === 'check_in'
+              ? 'Check-In Marked Successfully'
+              : 'Check-Out Marked Successfully'
+          }
+          footer={
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ minWidth: '110px' }}
+              onClick={() => setSuccessModal(null)}
+            >
+              OK
+            </button>
+          }
+        >
+          {successModal && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                <StatusBadge variant="success">Verified &amp; Recorded</StatusBadge>
+                <span className="sams-form-field__hint">{formatTimeIst(successModal.markedAt)}</span>
+              </div>
+              <div className="att-kv-grid">
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Employee</span>
+                  <span className="att-kv-value">{successModal.employeeName}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">HRMS ID</span>
+                  <span className="att-kv-value">{successModal.employeeId}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Geo-Fence Target</span>
+                  <span className="att-kv-value">{successModal.targetName}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Distance</span>
+                  <span className="att-kv-value">{successModal.distanceMeters} m</span>
+                </div>
+                {successModal.autoOut && (
+                  <div className="att-kv-item att-kv-item--full">
+                    <span className="att-kv-label">Auto-Out Scheduled</span>
+                    <span className="att-kv-value">
+                      {formatTimeIst(successModal.autoOutAt, { timeOnly: true })}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </ResponsiveModal>
+
+        {/* Mobile Employee, Shift & Geo Details Popup Modal */}
+        <ResponsiveModal
+          open={detailsModalOpen}
+          onClose={() => setDetailsModalOpen(false)}
+          title="Employee & Attendance Details"
+          footer={
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ minWidth: '100px' }}
+              onClick={() => setDetailsModalOpen(false)}
+            >
+              OK
+            </button>
+          }
+        >
+          {employeeTag && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div className="att-kv-grid">
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Employee</span>
+                  <span className="att-kv-value">{employeeTag.displayName}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">HRMS ID</span>
+                  <span className="att-kv-value">{employeeTag.employeeId || employeeTag.hrmsEmployeeId}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Department</span>
+                  <span className="att-kv-value">{employeeTag.departmentId?.name || '—'}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Sub-Department</span>
+                  <span className="att-kv-value">{employeeTag.subDepartmentId?.name || '—'}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Employee Group</span>
+                  <span className="att-kv-value">{employeeGroup?.name || 'Not Assigned'}</span>
+                </div>
+                <div className="att-kv-item">
+                  <span className="att-kv-label">Shift</span>
+                  <span className="att-kv-value">
+                    {autoCalculatedShift ? autoCalculatedShift.name : 'Default 8h Window'}
+                  </span>
+                </div>
+                {geoTarget && (
+                  <>
+                    <div className="att-kv-item">
+                      <span className="att-kv-label">Geo Target</span>
+                      <span className="att-kv-value">{geoTarget.name} ({geoTarget.radius}m)</span>
+                    </div>
+                    <div className="att-kv-item">
+                      <span className="att-kv-label">Distance</span>
+                      <span className="att-kv-value">
+                        {distanceMeters != null ? `${distanceMeters} m` : 'Checking…'}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+              {biometricPunches.length > 0 && (
+                <div>
+                  <div className="att-kv-label" style={{ marginBottom: '0.4rem' }}>
+                    Today Biometric Punches ({biometricPunches.length})
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    {biometricPunches.map((p, idx) => (
+                      <StatusBadge key={p._id || idx} variant={String(p.type).includes('IN') ? 'success' : 'warning'}>
+                        {p.type} · {formatTimeIst(p.timestamp, { timeOnly: true })}
+                      </StatusBadge>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </ResponsiveModal>
       </div>
     </PageShell>
   );

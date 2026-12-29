@@ -6,6 +6,7 @@ import { api } from '@/lib/api/client';
 
 import PageShell from '@/components/PageShell';
 import PageTabs from '@/components/PageTabs';
+import { PageContainer, SectionCard, LoadingState, EmptyState } from '@/components/ui';
 
 function SettingsContent() {
   const searchParams = useSearchParams();
@@ -65,81 +66,94 @@ function SettingsContent() {
     return (
       <PageShell title="Equipment Settings" toolbar={toolbar}>
         <PageTabs tabs={tabs} />
-        <div className="p-6 text-gray-500">Loading settings...</div>
+        <PageContainer variant="narrow">
+          <LoadingState message="Loading settings…" />
+        </PageContainer>
       </PageShell>
     );
   }
 
   return (
-    <PageShell 
-      title="Equipment Settings" 
+    <PageShell
+      title="Equipment Settings"
       description="Configure enterprise equipment settings and notifications."
       toolbar={toolbar}
     >
       <PageTabs tabs={tabs} />
-      
-      <div className="space-y-6 max-w-4xl px-6 pb-6">
+
+      <PageContainer variant="narrow">
         {tab === 'equipment' ? (
-          <div className="card text-center py-12 text-gray-500">
-            Equipment Settings are currently being constructed.
-          </div>
+          <EmptyState
+            title="Equipment Settings"
+            description="Equipment Settings are currently being constructed."
+          />
         ) : (
           <>
-            <div className="card">
-              <h2 className="text-lg font-semibold mb-4 border-b pb-2">Global Settings</h2>
-              <div className="checkbox-group mt-4">
-                <label className="checkbox-option" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1rem' }}>
-                  <input 
-                    type="checkbox" 
-                    checked={settings.enabled} 
-                    onChange={e => setSettings({ ...settings, enabled: e.target.checked })} 
+            <SectionCard title="Global Settings">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                <label className="checkbox-option" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.enabled}
+                    onChange={(e) => setSettings({ ...settings, enabled: e.target.checked })}
                   />
                   <span>Enable Idle Monitoring</span>
                 </label>
-                <label className="checkbox-option" style={{ display: 'flex', gap: '0.5rem' }}>
-                  <input 
-                    type="checkbox" 
-                    checked={settings.dashboardNotifications} 
-                    onChange={e => setSettings({ ...settings, dashboardNotifications: e.target.checked })} 
+                <label className="checkbox-option" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.dashboardNotifications}
+                    onChange={(e) => setSettings({ ...settings, dashboardNotifications: e.target.checked })}
                   />
                   <span>Enable Dashboard Notifications</span>
                 </label>
               </div>
-            </div>
+            </SectionCard>
 
-            <div className="card">
-              <h2 className="text-lg font-semibold mb-2 border-b pb-2">Alert Thresholds</h2>
-              <p className="text-sm text-gray-500 mb-6">
-                Configure when idle alerts should be generated. Background monitor runs every 5 minutes.
-              </p>
-
-              <div className="space-y-4">
+            <SectionCard
+              title="Alert Thresholds"
+              subtitle="Configure when idle alerts should be generated. Background monitor runs every 5 minutes."
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                 {settings.thresholds.map((t, i) => (
-                  <div key={t.key} className="flex items-center gap-4 p-4 border rounded bg-gray-50">
-                    <label className="checkbox-option flex items-center gap-2 flex-1" style={{ margin: 0 }}>
-                      <input 
-                        type="checkbox" 
+                  <div
+                    key={t.key}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '1rem',
+                      flexWrap: 'wrap',
+                      padding: '0.85rem 1rem',
+                      borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border-color)',
+                      background: 'var(--surface-secondary)',
+                    }}
+                  >
+                    <label className="checkbox-option" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', margin: 0 }}>
+                      <input
+                        type="checkbox"
                         checked={t.enabled}
-                        onChange={e => handleThresholdChange(i, 'enabled', e.target.checked)}
+                        onChange={(e) => handleThresholdChange(i, 'enabled', e.target.checked)}
                       />
-                      <span className="font-medium ml-2">{t.label}</span>
+                      <span style={{ fontWeight: 600 }}>{t.label}</span>
                     </label>
-                    <div className="flex items-center gap-2">
-                      <input 
-                        type="number" 
-                        className="border rounded p-2 w-24 text-right bg-white"
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <input
+                        type="number"
+                        style={{ width: '96px', textAlign: 'right' }}
                         value={t.minutes}
-                        onChange={e => handleThresholdChange(i, 'minutes', parseInt(e.target.value) || 0)}
+                        onChange={(e) => handleThresholdChange(i, 'minutes', parseInt(e.target.value, 10) || 0)}
                       />
-                      <span className="text-sm text-gray-600 font-medium">Minutes</span>
+                      <span className="sams-form-field__hint">Minutes</span>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
+            </SectionCard>
           </>
         )}
-      </div>
+      </PageContainer>
     </PageShell>
   );
 }

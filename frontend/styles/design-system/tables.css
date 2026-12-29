@@ -22,7 +22,7 @@
 
 @media (min-width: 1025px) {
   .table-scroll {
-    overflow-x: hidden;
+    overflow-x: auto;
   }
   .reg-table {
     min-width: 100%;
@@ -33,7 +33,7 @@
 .su-table-scroll {
   width: 100% !important;
   max-width: 100% !important;
-  overflow-x: hidden !important;
+  overflow-x: auto !important;
   box-sizing: border-box !important;
 }
 

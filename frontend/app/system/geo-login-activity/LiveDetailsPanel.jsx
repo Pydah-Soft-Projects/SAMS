@@ -27,7 +27,7 @@ const Icons = {
   ),
 };
 
-export default function LiveDetailsPanel({ log, onOpenSettings }) {
+export default function LiveDetailsPanel({ log, dayActivities = [], onSelectActivity, onOpenSettings }) {
   if (!log) {
     return (
       <div className="soc-panel-empty">
@@ -74,7 +74,54 @@ export default function LiveDetailsPanel({ log, onOpenSettings }) {
       </div>
       
       <div className="panel-content">
-        
+        {dayActivities.length > 1 && (
+          <div className="soc-section">
+            <h4 className="section-title">Day Activity Timeline ({dayActivities.length})</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {dayActivities.map((act, idx) => {
+                const actDec = act.decision || act.result || 'unknown';
+                const isCurrent = act._id === log._id;
+                return (
+                  <button
+                    key={act._id || idx}
+                    type="button"
+                    onClick={() => onSelectActivity?.(act)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      border: isCurrent ? '1.5px solid #1A56FF' : '1px solid #e2e8f0',
+                      background: isCurrent ? '#eff6ff' : '#f8fafc',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b' }}>
+                        #{idx + 1}
+                      </span>
+                      <span style={{ fontSize: '12px', fontWeight: 600, color: '#0f172a' }}>
+                        {new Date(act.createdAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </span>
+                      <span style={{ fontSize: '11px', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {act.matchedLocationName || 'Unknown location'}
+                      </span>
+                    </div>
+                    <span className={`status-badge badge-${actDec}`}>{actDec.toUpperCase()}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="soc-section">
           <h4 className="section-title">Login Summary</h4>
           <div className="soc-grid">

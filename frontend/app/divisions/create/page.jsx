@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import useRequireWrite from '@/hooks/useRequireWrite';
+import { PageContainer, SectionCard, FormSection, FormField, LoadingState } from '@/components/ui';
 
 const emptyGate = () => ({ name: '', gateType: 'both', description: '' });
 
@@ -76,90 +77,93 @@ export default function CreateDivisionPage() {
   }
 
   if (permLoading || !allowed) {
-    return <p style={{ color: 'var(--text-muted)' }}>Loading...</p>;
+    return <LoadingState message="Checking permissions…" />;
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <h3 className="section-title">1. Division Details</h3>
-        <p className="section-desc">A division groups multiple physical gates (e.g. campus, building, zone)</p>
+    <PageContainer variant="narrow">
+      <form onSubmit={handleSubmit} className="sams-form-section">
+        <SectionCard
+          title="1. Division Details"
+          subtitle="A division groups multiple physical gates (e.g. campus, building, zone)"
+        >
+          <FormSection columns="2">
+            <FormField label="Division Name" required>
+              <input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Main Campus, Block A, North Wing"
+              />
+            </FormField>
+            <FormField label="Description">
+              <input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional description"
+              />
+            </FormField>
+          </FormSection>
+        </SectionCard>
 
-        <div className="form-group">
-          <label>Division Name <span style={{ color: 'var(--danger)' }}>*</span></label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Main Campus, Block A, North Wing"
-          />
-        </div>
-        <div className="form-group">
-          <label>Description</label>
-          <input
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Optional description"
-          />
-        </div>
-      </div>
-
-      <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <div className="division-gates-header">
-          <div>
-            <h3 className="section-title">2. Gates for this Division</h3>
-            <p className="section-desc">Add one or more gates and set whether each is for entry, exit, or both</p>
+        <SectionCard
+          title="2. Gates for this Division"
+          subtitle="Add one or more gates and set whether each is for entry, exit, or both"
+          actions={
+            <button type="button" className="btn-secondary btn-sm" onClick={addGateRow}>
+              + Add Gate
+            </button>
+          }
+        >
+          <div className="sams-form-section">
+            {gates.map((gate, index) => (
+              <div key={index} className="division-gate-row card">
+                <FormSection columns="3">
+                  <FormField label="Gate Name" required>
+                    <input
+                      value={gate.name}
+                      onChange={(e) => updateGate(index, 'name', e.target.value)}
+                      placeholder="e.g. Main Gate, Parking Exit"
+                    />
+                  </FormField>
+                  <FormField label="Gate Type" required>
+                    <select
+                      value={gate.gateType}
+                      onChange={(e) => updateGate(index, 'gateType', e.target.value)}
+                    >
+                      {GATE_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  </FormField>
+                  <FormField label="Description">
+                    <input
+                      value={gate.description}
+                      onChange={(e) => updateGate(index, 'description', e.target.value)}
+                      placeholder="Optional gate notes"
+                    />
+                  </FormField>
+                </FormSection>
+                {gates.length > 1 && (
+                  <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn-danger btn-sm" onClick={() => removeGateRow(index)}>
+                      Remove Gate
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-          <button type="button" className="btn-secondary" onClick={addGateRow}>
-            + Add Gate
+        </SectionCard>
+
+        {error && <p className="error-msg">{error}</p>}
+        {success && <p className="success-msg">{success}</p>}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem' }}>
+          <button type="submit" className="btn-primary" disabled={loading}>
+            {loading ? 'Creating Division...' : 'Create Division & Gates'}
           </button>
         </div>
-
-        <div className="division-gates-list">
-          {gates.map((gate, index) => (
-            <div key={index} className="division-gate-row card" style={{ marginBottom: '1rem' }}>
-              <div className="form-group">
-                <label>Gate Name <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <input
-                  value={gate.name}
-                  onChange={(e) => updateGate(index, 'name', e.target.value)}
-                  placeholder="e.g. Main Gate, Parking Exit"
-                />
-              </div>
-              <div className="form-group">
-                <label>Gate Type <span style={{ color: 'var(--danger)' }}>*</span></label>
-                <select
-                  value={gate.gateType}
-                  onChange={(e) => updateGate(index, 'gateType', e.target.value)}
-                >
-                  {GATE_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="form-group">
-                <label>Description</label>
-                <input
-                  value={gate.description}
-                  onChange={(e) => updateGate(index, 'description', e.target.value)}
-                  placeholder="Optional gate notes"
-                />
-              </div>
-              {gates.length > 1 && (
-                <button type="button" className="btn-danger" onClick={() => removeGateRow(index)}>
-                  Remove Gate
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {error && <p className="error-msg">{error}</p>}
-      {success && <p className="success-msg">{success}</p>}
-
-      <button type="submit" className="btn-primary" disabled={loading}>
-        {loading ? 'Creating Division...' : 'Create Division & Gates'}
-      </button>
-    </form>
+      </form>
+    </PageContainer>
   );
 }

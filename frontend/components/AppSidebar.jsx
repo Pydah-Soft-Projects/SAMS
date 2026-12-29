@@ -42,7 +42,10 @@ function NavGroup({ item, collapsed, pathname, searchParams, router }) {
         type="button"
         className={`admin-sidebar__group-trigger ${active ? 'admin-sidebar__group-trigger--active' : ''}`}
         title={item.label}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          const target = item.children?.find((c) => c.path && !c.isSeparator && !c.isSection)?.path || item.path;
+          if (target && target !== '#') router?.push?.(target);
+        }}
       >
         <span className="admin-sidebar__icon-wrap">
           <AdminIcon name={item.icon} className="admin-icon admin-sidebar__icon" />
@@ -126,13 +129,13 @@ function AppSidebarInner({ user, can, logout, gateSessionUrl }) {
       } catch {
         // ignore
       }
-      document.documentElement.style.setProperty('--admin-sidebar-width', next ? '84px' : '272px');
+      document.documentElement.style.setProperty('--admin-sidebar-width', next ? '72px' : '256px');
       return next;
     });
   }, []);
 
   useEffect(() => {
-    document.documentElement.style.setProperty('--admin-sidebar-width', collapsed ? '84px' : '272px');
+    document.documentElement.style.setProperty('--admin-sidebar-width', collapsed ? '72px' : '256px');
   }, [collapsed]);
 
   const visibleNavItems = useMemo(

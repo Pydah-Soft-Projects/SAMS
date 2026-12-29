@@ -10,39 +10,42 @@
   --color-primary-active:   #0F38B8;
   --color-primary-light:    #DBEAFE;
   --color-primary-subtle:   rgba(26, 86, 255, 0.08);
-  --color-primary-ring:     rgba(26, 86, 255, 0.25);
+  --color-primary-ring:     rgba(26, 86, 255, 0.22);
 
-  --color-secondary:        #4D8FFF;
+  --color-secondary:        #475569;
   --color-accent:           #3B82F6;
+  --color-exit:             #6366F1;
+  --color-exit-light:       #E0E7FF;
+  --color-exit-subtle:      rgba(99, 102, 241, 0.09);
 
   --color-success:          #10B981;
   --color-success-hover:    #059669;
   --color-success-light:    #D1FAE5;
-  --color-success-subtle:   rgba(16, 185, 129, 0.08);
+  --color-success-subtle:   rgba(16, 185, 129, 0.09);
 
   --color-warning:          #F59E0B;
   --color-warning-hover:    #D97706;
   --color-warning-light:    #FEF3C7;
-  --color-warning-subtle:   rgba(245, 158, 11, 0.08);
+  --color-warning-subtle:   rgba(245, 158, 11, 0.1);
 
   --color-danger:           #EF4444;
   --color-danger-hover:     #DC2626;
   --color-danger-light:     #FEE2E2;
-  --color-danger-subtle:    rgba(239, 68, 68, 0.08);
+  --color-danger-subtle:    rgba(239, 68, 68, 0.09);
 
-  --color-info:             #3B82F6;
+  --color-info:             #2563EB;
   --color-info-light:       #DBEAFE;
-  --color-info-subtle:      rgba(59, 130, 246, 0.08);
+  --color-info-subtle:      rgba(37, 99, 235, 0.09);
 
   /* ── Surfaces ── */
-  --surface-bg:             #F5F8FF;
+  --surface-bg:             #F6F8FC;
   --surface-base:           #FFFFFF;
   --surface-raised:         #FFFFFF;
   --surface-secondary:      #F8FAFC;
   --surface-tertiary:       #EFF4FF;
-  --surface-overlay:        rgba(255, 255, 255, 0.92);
+  --surface-overlay:        rgba(255, 255, 255, 0.94);
   --surface-inset:          #F1F5F9;
-  --surface-hover:          #E8EEF8;
+  --surface-hover:          #EEF2F7;
   --surface-sidebar:        #F8FAFC;
 
   /* ── Borders ── */
@@ -119,10 +122,12 @@
   --space-16:  3.5rem;
 
   /* ── Layout ── */
-  --sidebar-width:        228px;
-  --admin-sidebar-width:  236px;
-  --topnav-height:        54px;
+  --sidebar-width:        256px;
+  --admin-sidebar-width:  256px;
+  --sidebar-collapsed-width: 72px;
+  --topnav-height:        56px;
   --mobile-header-height: 56px;
+  --content-max-width:    1520px;
 
   /* ── Transitions ── */
   --transition-fast:   0.1s ease;

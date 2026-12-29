@@ -161,6 +161,24 @@ async function resolveDepartmentIdsInput(departmentIdsInput, departmentIdInput) 
   return { provided: true, ids: uniqueIds };
 }
 
+function resolveShiftLimitsInput(rawLimits) {
+  if (rawLimits === undefined) return { provided: false, limits: [] };
+  if (!Array.isArray(rawLimits)) {
+    return { error: 'shiftLimits must be an array', status: 400 };
+  }
+  const map = new Map();
+  for (const item of rawLimits) {
+    const shiftName = String(item?.shiftName || '').trim();
+    if (!shiftName) continue;
+    const parsedMax = parseRequiredManpower(item?.maxManpower);
+    if (parsedMax === null) {
+      return { error: 'Shift max manpower must be a non-negative whole number', status: 400 };
+    }
+    map.set(shiftName.toLowerCase(), { shiftName, maxManpower: parsedMax });
+  }
+  return { provided: true, limits: [...map.values()] };
+}
+
 function normalizeDesignation(desig) {
   if (!desig) return desig;
   const rawMappings = Array.isArray(desig.subDepartmentMappings) && desig.subDepartmentMappings.length > 0
@@ -178,6 +196,7 @@ function normalizeDesignation(desig) {
       subDepartmentMappings.push({
         subDepartmentId: m.subDepartmentId,
         requiredManpower: Number(m.requiredManpower) || 0,
+        shiftLimits: Array.isArray(m.shiftLimits) ? m.shiftLimits : [],
       });
     }
   } else {
@@ -195,6 +214,7 @@ function normalizeDesignation(desig) {
       subDepartmentMappings.push({
         subDepartmentId: item,
         requiredManpower: idx === 0 ? Number(desig.requiredManpower) || 0 : 0,
+        shiftLimits: [],
       });
     });
   }
@@ -211,6 +231,7 @@ function normalizeDesignation(desig) {
     subDepartmentIds,
     subDepartmentId: subDepartmentIds[0] || null,
     requiredManpower: totalManpower,
+    shiftLimits: Array.isArray(desig.shiftLimits) ? desig.shiftLimits : [],
   };
 }
 
@@ -228,6 +249,7 @@ async function resolveSubDepartmentMappingsInput(
     rawEntries = mappingsInput.map((entry) => ({
       subDepartmentId: String(entry?.subDepartmentId?._id || entry?.subDepartmentId || '').trim(),
       requiredManpower: entry?.requiredManpower,
+      shiftLimits: entry?.shiftLimits,
     }));
   } else if (subDepartmentIdsInput !== undefined) {
     if (!Array.isArray(subDepartmentIdsInput)) {
@@ -255,9 +277,14 @@ async function resolveSubDepartmentMappingsInput(
     if (parsedCount === null) {
       return { error: 'Manpower required must be a non-negative whole number', status: 400 };
     }
+    const resolvedSubShiftLimits = resolveShiftLimitsInput(entry.shiftLimits);
+    if (resolvedSubShiftLimits.error) {
+      return { error: resolvedSubShiftLimits.error, status: resolvedSubShiftLimits.status };
+    }
     mapById.set(entry.subDepartmentId, {
       subDepartmentId: entry.subDepartmentId,
       requiredManpower: parsedCount,
+      shiftLimits: resolvedSubShiftLimits.provided ? resolvedSubShiftLimits.limits : [],
     });
   }
 
@@ -1070,6 +1097,7 @@ router.put(
         departmentId: resolvedDepts.ids[0] || null,
       }),
       ...(code !== undefined && { code: String(code).trim().toUpperCase() }),
+      ...(resolvedShiftLimits.provided && { shiftLimits: resolvedShiftLimits.limits }),
       ...(description !== undefined && { description: String(description).trim() }),
       ...(parsedGeo.provided && { geoTag: parsedGeo.value }),
       ...(isActive !== undefined && { isActive: Boolean(isActive) }),
@@ -1234,10 +1262,16 @@ router.post(
       name,
       code,
       requiredManpower,
+      shiftLimits,
       description,
       isActive,
       metadata,
     } = req.body;
+
+    const resolvedShiftLimits = resolveShiftLimitsInput(shiftLimits);
+    if (resolvedShiftLimits.error) {
+      return res.status(resolvedShiftLimits.status).json({ error: resolvedShiftLimits.error });
+    }
 
     const parsedFallbackManpower = parseRequiredManpower(requiredManpower);
     if (parsedFallbackManpower === null) {
@@ -1297,6 +1331,7 @@ router.post(
       code: code ? String(code).trim().toUpperCase() : '',
       slug,
       requiredManpower: finalManpower,
+      shiftLimits: resolvedShiftLimits.provided ? resolvedShiftLimits.limits : [],
       description: description ? String(description).trim() : '',
       isActive: isActive !== undefined ? Boolean(isActive) : true,
       metadata: metadata || {},
@@ -1332,10 +1367,16 @@ router.put(
       name,
       code,
       requiredManpower,
+      shiftLimits,
       description,
       isActive,
       metadata,
     } = req.body;
+
+    const resolvedShiftLimits = resolveShiftLimitsInput(shiftLimits);
+    if (resolvedShiftLimits.error) {
+      return res.status(resolvedShiftLimits.status).json({ error: resolvedShiftLimits.error });
+    }
 
     let parsedFallbackManpower = existing.requiredManpower || 0;
     if (requiredManpower !== undefined) {
@@ -1414,6 +1455,7 @@ router.put(
         requiredManpower: parsedFallbackManpower,
       }),
       ...(code !== undefined && { code: String(code).trim().toUpperCase() }),
+      ...(resolvedShiftLimits.provided && { shiftLimits: resolvedShiftLimits.limits }),
       ...(description !== undefined && { description: String(description).trim() }),
       ...(isActive !== undefined && { isActive: Boolean(isActive) }),
       ...(metadata !== undefined && { metadata }),
@@ -1843,8 +1885,52 @@ async function loadPopulatedTagForAttendance(req, tagIdOverride = '') {
     .populate('sourceId', 'name url isActive')
     .populate('departmentId', 'name code slug geoTag isActive')
     .populate('subDepartmentId', 'name code slug geoTag isActive')
-    .populate('designationId', 'name code isActive')
+    .populate('designationId', 'name code isActive departmentId subDepartmentId subDepartmentIds subDepartmentMappings shiftLimits requiredManpower')
     .lean();
+}
+
+async function resolveEligibleLocationsForTag(tag) {
+  if (!tag) return { allowedSubDepartments: [], allowedDepartments: [] };
+  const desig = tag.designationId || {};
+
+  const deptIds = new Set();
+  if (tag.departmentId?._id) deptIds.add(String(tag.departmentId._id));
+  if (desig.departmentId) deptIds.add(String(desig.departmentId._id || desig.departmentId));
+
+  const mappedSubIds = new Set();
+  if (tag.subDepartmentId?._id) mappedSubIds.add(String(tag.subDepartmentId._id));
+  if (desig.subDepartmentId) mappedSubIds.add(String(desig.subDepartmentId._id || desig.subDepartmentId));
+  if (Array.isArray(desig.subDepartmentIds)) {
+    desig.subDepartmentIds.forEach((s) => s && mappedSubIds.add(String(s._id || s)));
+  }
+  if (Array.isArray(desig.subDepartmentMappings)) {
+    desig.subDepartmentMappings.forEach((m) => m?.subDepartmentId && mappedSubIds.add(String(m.subDepartmentId._id || m.subDepartmentId)));
+  }
+
+  const orClauses = [];
+  if (mappedSubIds.size > 0) {
+    orClauses.push({ _id: { $in: [...mappedSubIds] } });
+  }
+  if (deptIds.size > 0) {
+    orClauses.push({ departmentId: { $in: [...deptIds] } });
+    orClauses.push({ departmentIds: { $in: [...deptIds] } });
+  }
+
+  const allowedSubDepartments = orClauses.length > 0
+    ? await HrmsSubDepartment.find({ isActive: true, $or: orClauses })
+        .select('name code slug geoTag departmentId departmentIds')
+        .sort({ name: 1 })
+        .lean()
+    : [];
+
+  const allowedDepartments = deptIds.size > 0
+    ? await HrmsDepartment.find({ isActive: true, _id: { $in: [...deptIds] } })
+        .select('name code slug geoTag')
+        .sort({ name: 1 })
+        .lean()
+    : [];
+
+  return { allowedSubDepartments, allowedDepartments };
 }
 
 async function syncAutoOutStatusForToday(tagId, today) {
@@ -1881,8 +1967,9 @@ router.get(
       }
       await syncAutoOutStatusForToday(tag._id, today);
 
-      const [geoTarget, todayLogs, biometricData, frsDoc] = await Promise.all([
+      const [geoTarget, eligibleLocations, todayLogs, biometricData, frsDoc] = await Promise.all([
         Promise.resolve(resolveDepartmentGeoTarget(tag)),
+        resolveEligibleLocationsForTag(tag),
         HrmsAttendanceLog.find({
           hrmsTagId: tag._id,
           attendanceDate: today,
@@ -1900,6 +1987,8 @@ router.get(
         isHrmsTaggedUser: true,
         employeeTag: stripSensitiveTagFields(tag),
         geoTarget,
+        allowedSubDepartments: eligibleLocations.allowedSubDepartments,
+        allowedDepartments: eligibleLocations.allowedDepartments,
         todayLogs,
         taggedEmployees: [],
         frsRegistration: frsDoc
@@ -1928,9 +2017,10 @@ router.get(
       await syncAutoOutStatusForToday(selectedTag._id, today);
     }
 
-    const [geoTarget, todayLogs, biometricData, frsDoc] = selectedTag
+    const [geoTarget, eligibleLocations, todayLogs, biometricData, frsDoc] = selectedTag
       ? await Promise.all([
           Promise.resolve(resolveDepartmentGeoTarget(selectedTag)),
+          resolveEligibleLocationsForTag(selectedTag),
           HrmsAttendanceLog.find({
             hrmsTagId: selectedTag._id,
             attendanceDate: today,
@@ -1944,6 +2034,7 @@ router.get(
         ])
       : [
           null,
+          { allowedSubDepartments: [], allowedDepartments: [] },
           [],
           {
             employeeGroup: null,
@@ -1962,6 +2053,8 @@ router.get(
       isHrmsTaggedUser: false,
       employeeTag: stripSensitiveTagFields(selectedTag),
       geoTarget,
+      allowedSubDepartments: eligibleLocations.allowedSubDepartments,
+      allowedDepartments: eligibleLocations.allowedDepartments,
       todayLogs,
       taggedEmployees,
       frsRegistration: frsDoc
@@ -2018,7 +2111,44 @@ router.post(
       return res.status(404).json({ error: 'Active tagged HRMS employee not found' });
     }
 
-    const geoTarget = resolveDepartmentGeoTarget(tag);
+    const { allowedSubDepartments, allowedDepartments } = await resolveEligibleLocationsForTag(tag);
+    const allowedSubMap = new Map(allowedSubDepartments.map((s) => [String(s._id), s]));
+    const allowedDeptMap = new Map(allowedDepartments.map((d) => [String(d._id), d]));
+
+    let scannedSubDepartmentId = req.body?.scannedSubDepartmentId
+      ? String(req.body.scannedSubDepartmentId).trim()
+      : '';
+    let scannedDepartmentId = req.body?.scannedDepartmentId
+      ? String(req.body.scannedDepartmentId).trim()
+      : '';
+    if ((!scannedSubDepartmentId || !scannedDepartmentId) && req.body?.qrPayload) {
+      try {
+        const parsedQr = JSON.parse(String(req.body.qrPayload));
+        if (parsedQr?.type === 'hrms_sub_department' && parsedQr?.subDepartmentId) {
+          scannedSubDepartmentId = String(parsedQr.subDepartmentId).trim();
+        } else if (parsedQr?.type === 'hrms_department' && parsedQr?.departmentId) {
+          scannedDepartmentId = String(parsedQr.departmentId).trim();
+        }
+      } catch {
+        // invalid JSON handled below
+      }
+    }
+
+    // Use scanned sub-department's geoTag if it is eligible and geo-tagged; otherwise fall back to tag's geoTarget
+    const scannedSubDoc = scannedSubDepartmentId ? allowedSubMap.get(scannedSubDepartmentId) : null;
+    const scannedSubGeo = scannedSubDoc?.geoTag;
+    const geoTarget =
+      scannedSubGeo && Number.isFinite(scannedSubGeo.latitude) && Number.isFinite(scannedSubGeo.longitude)
+        ? {
+            source: 'sub_department',
+            name: scannedSubDoc.name || 'Sub-Department',
+            latitude: scannedSubGeo.latitude,
+            longitude: scannedSubGeo.longitude,
+            radius: Number(scannedSubGeo.radius) || 100,
+            address: scannedSubGeo.address || '',
+          }
+        : resolveDepartmentGeoTarget(tag);
+
     if (!geoTarget) {
       return res.status(400).json({
         error: 'No geo-location is tagged to this employee’s department or sub-department. Please configure a geo-tag first.',
@@ -2079,48 +2209,30 @@ router.post(
           ? 'check_out'
           : 'check_in';
 
-    let scannedSubDepartmentId = req.body?.scannedSubDepartmentId
-      ? String(req.body.scannedSubDepartmentId).trim()
-      : '';
-    let scannedDepartmentId = req.body?.scannedDepartmentId
-      ? String(req.body.scannedDepartmentId).trim()
-      : '';
-    if ((!scannedSubDepartmentId || !scannedDepartmentId) && req.body?.qrPayload) {
-      try {
-        const parsedQr = JSON.parse(String(req.body.qrPayload));
-        if (parsedQr?.type === 'hrms_sub_department' && parsedQr?.subDepartmentId) {
-          scannedSubDepartmentId = String(parsedQr.subDepartmentId).trim();
-        } else if (parsedQr?.type === 'hrms_department' && parsedQr?.departmentId) {
-          scannedDepartmentId = String(parsedQr.departmentId).trim();
-        }
-      } catch {
-        // invalid JSON handled below
-      }
-    }
-
-    const assignedSubDeptId = tag.subDepartmentId?._id ? String(tag.subDepartmentId._id) : '';
-    const assignedDeptId = tag.departmentId?._id ? String(tag.departmentId._id) : '';
     let qrVerified = false;
     if (action === 'check_in') {
-      if (assignedSubDeptId) {
-        if (!scannedSubDepartmentId) {
+      if (allowedSubMap.size > 0) {
+        if (scannedSubDepartmentId) {
+          if (!allowedSubMap.has(scannedSubDepartmentId)) {
+            return res.status(403).json({
+              error: `Scanned Sub-Department QR is not mapped to your designation (${tag.designationId?.name || 'Designation'}) or department.`,
+            });
+          }
+          qrVerified = true;
+        } else if (scannedDepartmentId && allowedDeptMap.has(scannedDepartmentId)) {
+          qrVerified = true;
+        } else {
           return res.status(400).json({
-            error: 'Sub-Department QR scan is mandatory before marking initial entry.',
+            error: 'Sub-Department or Department QR scan is mandatory before marking initial entry.',
           });
         }
-        if (scannedSubDepartmentId !== assignedSubDeptId) {
-          return res.status(403).json({
-            error: `Scanned QR does not match your assigned Sub-Department (${tag.subDepartmentId?.name || 'assigned sub-department'}).`,
-          });
-        }
-        qrVerified = true;
-      } else if (assignedDeptId) {
+      } else if (allowedDeptMap.size > 0) {
         if (!scannedDepartmentId) {
           return res.status(400).json({
             error: 'Department QR scan is mandatory before marking initial entry.',
           });
         }
-        if (scannedDepartmentId !== assignedDeptId) {
+        if (!allowedDeptMap.has(scannedDepartmentId)) {
           return res.status(403).json({
             error: `Scanned QR does not match your assigned Department (${tag.departmentId?.name || 'assigned department'}).`,
           });
@@ -2132,14 +2244,57 @@ router.post(
         });
       }
     } else if (
-      (scannedSubDepartmentId && (!assignedSubDeptId || scannedSubDepartmentId === assignedSubDeptId)) ||
-      (scannedDepartmentId && (!assignedDeptId || scannedDepartmentId === assignedDeptId))
+      (scannedSubDepartmentId && allowedSubMap.has(scannedSubDepartmentId)) ||
+      (scannedDepartmentId && allowedDeptMap.has(scannedDepartmentId))
     ) {
       qrVerified = true;
     }
 
     const biometricData = await fetchHrmsBiometricAndGroupData({ tag, date: today });
     const autoShift = biometricData.autoCalculatedShift;
+
+    // Enforce shift-wise designation manpower limitation on check-in
+    if (action === 'check_in' && tag.designationId?._id) {
+      const desig = tag.designationId;
+      const effectiveSubId = scannedSubDepartmentId || (tag.subDepartmentId?._id ? String(tag.subDepartmentId._id) : '');
+      const shiftName = String(autoShift?.name || '').trim();
+      const shiftLower = shiftName.toLowerCase();
+
+      const subMapping = effectiveSubId && Array.isArray(desig.subDepartmentMappings)
+        ? desig.subDepartmentMappings.find((m) => String(m.subDepartmentId) === effectiveSubId)
+        : null;
+
+      let limitEntry = null;
+      if (shiftLower && subMapping && Array.isArray(subMapping.shiftLimits)) {
+        limitEntry = subMapping.shiftLimits.find((l) => String(l.shiftName || '').trim().toLowerCase() === shiftLower);
+      }
+      if (!limitEntry && shiftLower && Array.isArray(desig.shiftLimits)) {
+        limitEntry = desig.shiftLimits.find((l) => String(l.shiftName || '').trim().toLowerCase() === shiftLower);
+      }
+
+      if (limitEntry && Number.isFinite(Number(limitEntry.maxManpower))) {
+        const maxAllowed = Number(limitEntry.maxManpower);
+        const countQuery = {
+          attendanceDate: today,
+          action: 'check_in',
+          designationId: desig._id,
+          hrmsTagId: { $ne: tag._id },
+          'shift.name': new RegExp(`^${shiftName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
+        };
+        if (effectiveSubId) {
+          countQuery.subDepartmentId = effectiveSubId;
+        } else if (tag.departmentId?._id) {
+          countQuery.departmentId = tag.departmentId._id;
+        }
+        const checkedInTagIds = await HrmsAttendanceLog.distinct('hrmsTagId', countQuery);
+        if (checkedInTagIds.length >= maxAllowed) {
+          return res.status(403).json({
+            error: `Shift limit reached for "${desig.name}" in "${geoTarget.name}" (${shiftName}: ${checkedInTagIds.length}/${maxAllowed} checked in).`,
+          });
+        }
+      }
+    }
+
     const isInitialScan = !lastLogToday && action === 'check_in';
     const autoOutAt = isInitialScan
       ? autoShift?.autoOutAt || new Date(Date.now() + (autoShift?.durationHours || 8) * 3600 * 1000)
@@ -2150,8 +2305,8 @@ router.post(
       hrmsEmployeeId: tag.hrmsEmployeeId,
       employeeId: tag.employeeId || '',
       displayName: tag.displayName,
-      departmentId: tag.departmentId?._id || null,
-      subDepartmentId: tag.subDepartmentId?._id || null,
+      departmentId: scannedDepartmentId || tag.departmentId?._id || null,
+      subDepartmentId: scannedSubDepartmentId || tag.subDepartmentId?._id || null,
       designationId: tag.designationId?._id || null,
       attendanceDate: today,
       action,

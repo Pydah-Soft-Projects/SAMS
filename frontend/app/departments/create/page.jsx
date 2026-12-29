@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { api } from '@/lib/api/client';
 import useRequireWrite from '@/hooks/useRequireWrite';
+import { PageContainer, SectionCard, FormSection, FormField, LoadingState } from '@/components/ui';
 
 function CreateDepartmentContent() {
   const router = useRouter();
@@ -81,68 +82,72 @@ function CreateDepartmentContent() {
   }
 
   if (permLoading || !allowed) {
-    return <p style={{ color: 'var(--text-muted)' }}>Loading...</p>;
+    return <LoadingState message="Checking permissions…" />;
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <div className="card">
-        <h3 className="section-title">Department Details</h3>
-        <p className="section-desc">Create a department and link it to one or more divisions</p>
+    <PageContainer variant="narrow">
+      <form onSubmit={handleSubmit}>
+        <SectionCard
+          title="Department Details"
+          subtitle="Create a department and link it to one or more divisions"
+          footer={
+            <button type="submit" className="btn-primary" disabled={loading || divisions.length === 0}>
+              {loading ? 'Creating...' : 'Create Department'}
+            </button>
+          }
+        >
+          <div className="sams-form-section">
+            <FormSection columns="2">
+              <FormField label="Department Name" required>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. HR, IT, Security, Finance"
+                />
+              </FormField>
+              <FormField label="Description">
+                <input
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Optional description"
+                />
+              </FormField>
+            </FormSection>
 
-        <div className="form-group">
-          <label>Department Name <span style={{ color: 'var(--danger)' }}>*</span></label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. HR, IT, Security, Finance"
-          />
-        </div>
+            <FormField
+              label="Divisions"
+              required
+              hint="Select all divisions this department belongs to"
+            >
+              {divisions.length === 0 ? (
+                <p className="sams-form-field__hint">
+                  No divisions yet.{' '}
+                  <Link href="/divisions/create">Create a division first</Link>{' '}
+                  before adding departments.
+                </p>
+              ) : (
+                <div className="checkbox-group">
+                  {divisions.map((d) => (
+                    <label key={d._id} className="checkbox-option">
+                      <input
+                        type="checkbox"
+                        checked={divisionIds.includes(d._id)}
+                        onChange={() => toggleDivision(d._id)}
+                      />
+                      <span>{d.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </FormField>
 
-        <div className="form-group">
-          <label>Description</label>
-          <input
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Optional description"
-          />
-        </div>
-
-        <div className="form-group">
-          <label>Divisions <span style={{ color: 'var(--danger)' }}>*</span></label>
-          <p className="field-hint">
-            Select all divisions this department belongs to
-          </p>
-          {divisions.length === 0 ? (
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-              No divisions yet.{' '}
-              <Link href="/divisions/create">Create a division first</Link>
-              {' '}before adding departments.
-            </p>
-          ) : (
-            <div className="checkbox-group">
-              {divisions.map((d) => (
-                <label key={d._id} className="checkbox-option">
-                  <input
-                    type="checkbox"
-                    checked={divisionIds.includes(d._id)}
-                    onChange={() => toggleDivision(d._id)}
-                  />
-                  <span>{d.name}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {error && <p className="error-msg">{error}</p>}
-        {success && <p className="success-msg">{success}</p>}
-
-        <button type="submit" className="btn-primary" disabled={loading || divisions.length === 0}>
-          {loading ? 'Creating...' : 'Create Department'}
-        </button>
-      </div>
-    </form>
+            {error && <p className="error-msg">{error}</p>}
+            {success && <p className="success-msg">{success}</p>}
+          </div>
+        </SectionCard>
+      </form>
+    </PageContainer>
   );
 }
 

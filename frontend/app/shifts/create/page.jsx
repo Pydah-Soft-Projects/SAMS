@@ -8,6 +8,7 @@ import {
   validateShiftMinHours,
 } from '@/lib/shiftTiming';
 import useRequireWrite from '@/hooks/useRequireWrite';
+import { PageContainer, SectionCard, FormSection, FormField, LoadingState } from '@/components/ui';
 
 export default function CreateShiftPage() {
   const router = useRouter();
@@ -79,93 +80,84 @@ export default function CreateShiftPage() {
   }
 
   if (permLoading || !allowed) {
-    return <p style={{ color: 'var(--text-muted)' }}>Loading...</p>;
+    return <LoadingState message="Checking permissions…" />;
   }
 
   return (
-    <form onSubmit={handleSubmit}>
-      <div className="card">
-        <h3 className="section-title">Shift Details</h3>
-        <p className="section-desc">
-          Set the shift name, total working hours, and minimum hours for half/full day
-        </p>
+    <PageContainer variant="narrow">
+      <form onSubmit={handleSubmit}>
+        <SectionCard
+          title="Shift Details"
+          subtitle="Set the shift name, total working hours, and minimum hours for half/full day"
+          footer={
+            <button type="submit" className="btn-primary" disabled={loading}>
+              {loading ? 'Creating...' : 'Create Shift'}
+            </button>
+          }
+        >
+          <div className="sams-form-section">
+            <FormSection columns="2">
+              <FormField label="Shift Name" required>
+                <input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Morning Shift, Afternoon Shift, Night Shift"
+                />
+              </FormField>
+              <FormField label="Description">
+                <input
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Optional notes about this shift"
+                />
+              </FormField>
+              <FormField
+                label="Total Hours"
+                required
+                hint={totalHoursLabel ? `Shift total: ${totalHoursLabel}h — half/full day minimums cannot exceed this.` : undefined}
+              >
+                <input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={totalHours}
+                  onChange={(e) => setTotalHours(e.target.value)}
+                  placeholder="e.g. 8"
+                  required
+                />
+              </FormField>
+            </FormSection>
 
-        <div className="form-group">
-          <label>
-            Shift Name <span style={{ color: 'var(--danger)' }}>*</span>
-          </label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g. Morning Shift, Afternoon Shift, Night Shift"
-          />
-        </div>
+            <FormSection columns="2">
+              <FormField label="Half Day Minimum Hours">
+                <input
+                  type="number"
+                  min="0"
+                  max={parsedTotal ?? undefined}
+                  step="0.5"
+                  value={halfDayMinHours}
+                  onChange={(e) => setHalfDayMinHours(e.target.value)}
+                  placeholder={totalHoursLabel ? `max ${totalHoursLabel}` : 'e.g. 4'}
+                />
+              </FormField>
+              <FormField label="Full Day Minimum Hours">
+                <input
+                  type="number"
+                  min="0"
+                  max={parsedTotal ?? undefined}
+                  step="0.5"
+                  value={fullDayMinHours}
+                  onChange={(e) => setFullDayMinHours(e.target.value)}
+                  placeholder={totalHoursLabel ? `max ${totalHoursLabel}` : 'e.g. 8'}
+                />
+              </FormField>
+            </FormSection>
 
-        <div className="form-group">
-          <label>Description</label>
-          <input
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Optional notes about this shift"
-          />
-        </div>
-
-        <div className="form-group">
-          <label>
-            Total Hours <span style={{ color: 'var(--danger)' }}>*</span>
-          </label>
-          <input
-            type="number"
-            min="0.5"
-            step="0.5"
-            value={totalHours}
-            onChange={(e) => setTotalHours(e.target.value)}
-            placeholder="e.g. 8"
-            required
-          />
-        </div>
-
-        {totalHoursLabel && (
-          <p style={{ margin: '-0.25rem 0 1rem', color: 'var(--text-muted)', fontSize: '0.875rem' }}>
-            Shift total hours: <strong style={{ color: 'var(--text)' }}>{totalHoursLabel}h</strong>
-            {' '}— half/full day minimums cannot exceed this.
-          </p>
-        )}
-
-        <div className="form-two-col-grid">
-          <div className="form-group">
-            <label>Half Day Minimum Hours</label>
-            <input
-              type="number"
-              min="0"
-              max={parsedTotal ?? undefined}
-              step="0.5"
-              value={halfDayMinHours}
-              onChange={(e) => setHalfDayMinHours(e.target.value)}
-              placeholder={totalHoursLabel ? `max ${totalHoursLabel}` : 'e.g. 4'}
-            />
+            {error && <p className="error-msg">{error}</p>}
+            {success && <p className="success-msg">{success}</p>}
           </div>
-          <div className="form-group">
-            <label>Full Day Minimum Hours</label>
-            <input
-              type="number"
-              min="0"
-              max={parsedTotal ?? undefined}
-              step="0.5"
-              value={fullDayMinHours}
-              onChange={(e) => setFullDayMinHours(e.target.value)}
-              placeholder={totalHoursLabel ? `max ${totalHoursLabel}` : 'e.g. 8'}
-            />
-          </div>
-        </div>
-
-        {error && <p className="error-msg">{error}</p>}
-        {success && <p className="success-msg">{success}</p>}
-
-        <button type="submit" className="btn-primary" disabled={loading}>
-          {loading ? 'Creating...' : 'Create Shift'}
-        </button>
-      </div>
-    </form>
+        </SectionCard>
+      </form>
+    </PageContainer>
   );
 }

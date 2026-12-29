@@ -20,25 +20,25 @@ function Panel({ title, meta, children, className = '' }) {
 
 function MetricCard({ icon, iconColor, label, value, loading, trend }) {
   return (
-    <div className="admin-metric-card admin-hover-lift admin-fade-in" style={{ padding: '1.5rem' }}>
-      <div className="admin-metric-card__head" style={{ marginBottom: '1rem' }}>
+    <div className="sams-stat-card sams-stat-card--interactive admin-fade-in">
+      <div className="sams-stat-card__top">
+        <span className="sams-stat-card__label">{label}</span>
         <span className={`admin-metric-card__icon admin-metric-card__icon--${iconColor}`}>
           <AdminIcon name={icon} className="admin-icon" />
         </span>
-        {trend && (
-          <span className="admin-metric-card__trend is-up" style={{ fontSize: '0.875rem' }}>
-            {trend}
-          </span>
-        )}
       </div>
-      <div className="admin-metric-card__label" style={{ fontSize: '0.875rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>{label}</div>
-      <div className="admin-metric-card__value" style={{ fontSize: '2.5rem', fontWeight: 'bold' }}>
+      <div className="sams-stat-card__value">
         {loading ? (
           <span className="admin-skeleton__line admin-skeleton__line--lg" style={{ display: 'inline-block', width: '60px' }} />
         ) : (
           <AnimatedCounter value={value} />
         )}
       </div>
+      {trend && (
+        <div className="sams-stat-card__footer">
+          <span className="admin-metric-card__trend is-up">{trend}</span>
+        </div>
+      )}
     </div>
   );
 }

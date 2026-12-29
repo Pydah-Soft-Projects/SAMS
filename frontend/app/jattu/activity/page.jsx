@@ -110,8 +110,8 @@ export default function JattuActivityPage() {
       )}
 
       <section
-        className="admin-fade-in"
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}
+        className="sams-grid sams-grid--4 admin-fade-in"
+        style={{ marginBottom: '1.5rem' }}
       >
         <MetricCard icon="entryExit" iconColor="warning" label="Today Entries" value={stats?.todayEntries || 0} loading={loading} />
         <MetricCard icon="entryExit" iconColor="secondary" label="Today Exits" value={stats?.todayExits || 0} loading={loading} />
@@ -120,8 +120,8 @@ export default function JattuActivityPage() {
       </section>
 
       <Panel title="Registration Activity" meta="Latest JATTU records">
-        <div className="admin-table-container" style={{ overflowX: 'auto' }}>
-          <table className="admin-table">
+        <div className="sams-table-wrap" style={{ border: 'none', boxShadow: 'none', borderRadius: 0 }}>
+          <table className="sams-table">
             <thead>
               <tr>
                 <th>Name</th>

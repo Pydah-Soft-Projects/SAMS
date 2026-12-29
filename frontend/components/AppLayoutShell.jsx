@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import AppSidebar from '@/components/AppSidebar';
+import AppTopBar from '@/components/AppTopBar';
 import MobileHeader from '@/components/MobileHeader';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import MobileDrawer from '@/components/MobileDrawer';
@@ -22,6 +23,7 @@ export default function AppLayoutShell({ children }) {
       <MobileHeader onOpenDrawer={() => setIsDrawerOpen(true)} />
       
       <div className="admin-main">
+        <AppTopBar />
         <main className="admin-content">{children}</main>
       </div>
 

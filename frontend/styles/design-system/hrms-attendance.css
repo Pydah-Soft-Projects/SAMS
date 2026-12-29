@@ -1,0 +1,480 @@
+/* ═══════════════════════════════════════════════════════════════
+   SAMS Design System — HRMS Employee Attendance Verification
+   Desktop 40/60 workspace + Mobile sequential workflow (320px–1920px)
+═══════════════════════════════════════════════════════════════ */
+
+.att-page {
+  width: 100%;
+  max-width: var(--content-max-width, 1520px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+/* ── Employee Selector Card ── */
+.att-selector-card {
+  background: var(--surface-base);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  padding: 1rem 1.25rem;
+  box-shadow: var(--shadow-xs);
+}
+
+.att-selector-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.att-selector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.att-selector-field label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+/* ── Desktop 40% / 60% Two-Column Grid ── */
+.att-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 1.25rem;
+  align-items: start;
+  width: 100%;
+}
+
+.att-left-col,
+.att-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+/* ── Information Cards (Left Column) ── */
+.att-emp-header {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding-bottom: 0.9rem;
+  margin-bottom: 0.9rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.att-emp-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-lg);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+  font-weight: 800;
+  font-size: 1.1rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid var(--border-color);
+}
+
+.att-emp-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.att-emp-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.att-emp-identity h3 {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: 700;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.att-emp-identity p {
+  margin: 0.15rem 0 0;
+  font-size: var(--text-12);
+  color: var(--text-secondary);
+}
+
+.att-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+}
+
+.att-kv-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.att-kv-item--full {
+  grid-column: 1 / -1;
+}
+
+.att-kv-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.att-kv-value {
+  font-size: var(--text-13);
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.att-shift-banner {
+  margin-top: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-color);
+  font-size: var(--text-12);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* ── Collapsible Shift Toggle (Mobile) ── */
+.att-collapse-btn {
+  display: none;
+  background: var(--surface-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.3rem 0.65rem;
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+/* ── Attendance Verification Workspace (Right Column) ── */
+.att-workspace {
+  background: var(--surface-base);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+
+.att-workspace__head {
+  padding: 1rem 1.35rem;
+  background: var(--surface-secondary);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.att-workspace__title {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.att-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding: 0.9rem 1.35rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-base);
+}
+
+.att-step {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--surface-secondary);
+  font-size: var(--text-12);
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.att-step--active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
+}
+
+.att-step--done {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: var(--color-success-subtle);
+  color: var(--color-success-hover);
+}
+
+.att-step__num {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: currentColor;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.att-step__num > span {
+  color: #fff;
+}
+
+.att-stage {
+  padding: 1.25rem 1.35rem;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.att-stage:last-child {
+  border-bottom: none;
+}
+
+.att-stage__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.att-stage__eyebrow {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-primary);
+}
+
+.att-stage__title {
+  margin: 0.1rem 0 0;
+  font-size: var(--text-15);
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.att-stage__desc {
+  margin: 0;
+  font-size: var(--text-12);
+  color: var(--text-secondary);
+}
+
+/* Camera container sizing */
+.att-camera-box .camera-capture,
+.att-camera-box .camera-viewport {
+  width: 100%;
+  max-width: 100%;
+}
+
+.att-camera-box .camera-viewport video,
+.att-camera-box .camera-viewport img {
+  width: 100%;
+  height: auto;
+  max-height: 440px;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
+
+/* Stages wrapper (desktop: vertical stack, mobile: side-by-side 2-col!) */
+.att-stages-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+.att-mobile-status-bar {
+  display: none;
+}
+
+.att-mobile-only-btn {
+  display: none;
+}
+
+/* Attendance Action Checklist */
+.att-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.att-action-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.att-submit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-top: 0.5rem;
+}
+
+.att-submit-btn {
+  width: 100%;
+  min-height: 44px;
+  font-size: var(--text-14);
+}
+
+/* ── Tablet Breakpoint (768px – 1024px) ── */
+@media (max-width: 1024px) {
+  .att-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .att-selector-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+/* ── Mobile Breakpoint (320px – 767px): Ultra-Compact No-Scroll Workflow ── */
+@media (max-width: 767px) {
+  .att-page {
+    gap: 0.4rem;
+  }
+  .att-selector-card {
+    padding: 0.45rem 0.55rem;
+    border-radius: var(--radius-md);
+  }
+  .att-selector-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.3rem;
+  }
+  .att-selector-field {
+    gap: 0.15rem;
+  }
+  .att-selector-field label {
+    font-size: 0.62rem;
+  }
+  /* Hide bulky left-column cards on mobile (accessible via Details popup) */
+  .att-left-col {
+    display: none;
+  }
+  .att-biometric-desktop {
+    display: none;
+  }
+  .att-history-desktop {
+    display: none;
+  }
+  .att-mobile-status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    padding: 0.35rem 0.55rem;
+    background: var(--surface-base);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+  }
+  .att-mobile-status-bar strong {
+    font-size: 0.74rem !important;
+  }
+  .att-mobile-only-btn {
+    display: inline-flex;
+  }
+  .att-workspace {
+    border-radius: var(--radius-md);
+  }
+  .att-workspace__head,
+  .att-stepper {
+    display: none;
+  }
+  /* Side-by-side QR Scan & Photo Scan */
+  .att-stages-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+    padding: 0.4rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .att-stages-grid .att-stage {
+    padding: 0.38rem;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    background: var(--surface-secondary);
+    gap: 0.25rem;
+  }
+  .att-stage__desc {
+    display: none;
+  }
+  .att-stage__head {
+    gap: 0.25rem;
+  }
+  .att-stage__title {
+    font-size: 0.7rem;
+    line-height: 1.15;
+  }
+  .att-stage__eyebrow {
+    font-size: 0.58rem;
+  }
+  .att-stages-grid .sams-badge {
+    font-size: 0.6rem;
+    padding: 0.12rem 0.38rem;
+  }
+  .att-stages-grid button {
+    font-size: 0.66rem !important;
+    padding: 0.32rem 0.4rem !important;
+    white-space: normal !important;
+    line-height: 1.15 !important;
+  }
+  .att-stages-grid video,
+  .att-stages-grid img,
+  .att-camera-box .camera-viewport video,
+  .att-camera-box .camera-viewport img {
+    max-height: 120px !important;
+    border-radius: var(--radius-sm);
+  }
+  .att-stages-grid .camera-actions {
+    gap: 0.25rem;
+  }
+  .att-stage--action {
+    padding: 0.45rem 0.55rem;
+    gap: 0.35rem;
+  }
+  .att-action-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+  .att-checklist {
+    display: none;
+  }
+  .att-submit-bar {
+    padding-top: 0.2rem;
+  }
+  .att-submit-btn {
+    min-height: 36px;
+    font-size: 0.78rem;
+  }
+}

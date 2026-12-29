@@ -320,8 +320,8 @@ export default function DashboardPage() {
         {/* ─── TOP BAR ─── */}
         <section className="admin-fade-in admin-dashboard-topbar">
           <div>
-            <h1 style={{ margin: 0, fontSize: '1.25rem' }}>Dashboard</h1>
-            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <h1 className="sams-page-header__title">Dashboard</h1>
+            <p className="sams-page-header__subtitle">
               Welcome back, {user.displayName}
             </p>
           </div>
@@ -335,7 +335,9 @@ export default function DashboardPage() {
               <option value="labour">Labours</option>
               <option value="visitor">Visitors</option>
             </select>
-            <NotificationBell />
+            <Link href="/entry-exit" className="btn-primary btn-sm">
+              Gate Entry &amp; Exit
+            </Link>
           </div>
         </section>
 

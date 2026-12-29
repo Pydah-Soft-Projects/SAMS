@@ -192,8 +192,38 @@ function DesignationFormModal({
   const [code, setCode] = useState(initialData?.code || '');
   const [description, setDescription] = useState(initialData?.description || '');
   const [isActive, setIsActive] = useState(initialData?.isActive !== undefined ? initialData.isActive : true);
+  const [shiftLimits, setShiftLimits] = useState(() =>
+    Array.isArray(initialData?.shiftLimits)
+      ? initialData.shiftLimits.map((l) => ({
+          shiftName: l.shiftName || '',
+          maxManpower: String(l.maxManpower ?? 1),
+        }))
+      : []
+  );
+  const [availableShifts, setAvailableShifts] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    api.shifts
+      .list()
+      .then((rows) => setAvailableShifts(Array.isArray(rows) ? rows : []))
+      .catch(() => {});
+  }, []);
+
+  function addShiftLimitRow() {
+    setShiftLimits((prev) => [...prev, { shiftName: '', maxManpower: '1' }]);
+  }
+
+  function updateShiftLimitRow(idx, field, val) {
+    setShiftLimits((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
+  }
+
+  function removeShiftLimitRow(idx) {
+    setShiftLimits((prev) => prev.filter((_, i) => i !== idx));
+  }
 
   function handleToggleSub(id) {
     setSelectedMap((prev) => {
@@ -224,6 +254,18 @@ function DesignationFormModal({
       return;
     }
 
+    const cleanedShiftLimits = [];
+    for (const row of shiftLimits) {
+      const sName = String(row.shiftName || '').trim();
+      if (!sName) continue;
+      const maxVal = Number(row.maxManpower);
+      if (!Number.isInteger(maxVal) || maxVal < 0) {
+        setError('Shift max manpower must be a non-negative whole number');
+        return;
+      }
+      cleanedShiftLimits.push({ shiftName: sName, maxManpower: maxVal });
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -231,6 +273,7 @@ function DesignationFormModal({
         ...(departmentFilter ? { departmentId: departmentFilter } : {}),
         subDepartmentMappings: entries,
         ...(entries.length === 0 ? { requiredManpower: Number(directManpower) || 0 } : {}),
+        shiftLimits: cleanedShiftLimits,
         name: name.trim(),
         code: code.trim().toUpperCase(),
         description: description.trim(),
@@ -347,6 +390,55 @@ function DesignationFormModal({
                 </p>
               </div>
             )}
+
+            <div className="form-group">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem', gap: '0.5rem' }}>
+                <label style={{ margin: 0 }}>Shift-Wise Designation Limitations</label>
+                <button type="button" className="btn-secondary btn-sm" onClick={addShiftLimitRow}>
+                  + Add Shift Limit
+                </button>
+              </div>
+              <p className="field-hint" style={{ marginTop: 0, marginBottom: '0.5rem' }}>
+                Limit how many employees with this designation can check in per shift in a sub-department/department (employees tagged to this designation can work at any mapped sub-department).
+              </p>
+              {shiftLimits.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  {shiftLimits.map((row, idx) => (
+                    <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 110px auto', gap: '0.5rem', alignItems: 'center' }}>
+                      <div>
+                        <input
+                          list="hrms-desig-shift-options"
+                          value={row.shiftName}
+                          onChange={(e) => updateShiftLimitRow(idx, 'shiftName', e.target.value)}
+                          placeholder="Shift name (e.g. Morning Shift)"
+                        />
+                      </div>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={row.maxManpower}
+                        onChange={(e) => updateShiftLimitRow(idx, 'maxManpower', e.target.value)}
+                        placeholder="Max"
+                        aria-label="Max manpower for shift"
+                      />
+                      <button
+                        type="button"
+                        className="btn-danger btn-sm"
+                        onClick={() => removeShiftLimitRow(idx)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                  <datalist id="hrms-desig-shift-options">
+                    {availableShifts.map((s) => (
+                      <option key={s._id || s.name} value={s.name} />
+                    ))}
+                  </datalist>
+                </div>
+              )}
+            </div>
 
             <div className="form-group">
               <label htmlFor="hrms-desig-desc">Description</label>
