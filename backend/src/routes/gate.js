@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import path from 'path';
 import fs from 'fs';
 import Registration from '../models/Registration.js';
